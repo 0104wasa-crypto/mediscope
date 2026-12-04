@@ -9,7 +9,7 @@ from urllib.error import HTTPError
 from html.parser import HTMLParser
 from threading import Lock
 
-UA = "MediscopePilot/0.4"
+UA = "MediscopePilot/0.5"
 RECRUIT = re.compile(r"採用|求人|募集|リクルート|recruit|career|employment", re.I)
 DOCTOR = re.compile(r"医師募集|医師採用|医師求人|医師.{0,20}(?:募集|採用|求人)|(?:募集|採用).{0,12}医師|doctor.{0,12}(?:recruit|job)", re.I)
 EXCLUDE = re.compile(r"歯科医師|研修医|初期研修|専攻医|医師事務|医師補助")
@@ -161,7 +161,7 @@ FILLED=re.compile(r"医師(?:の募集|枠|について)?\s*(?:は|が|を)?\s*(
 ROLE=re.compile(r"(?:常勤|非常勤|当直|救急|勤務|専門|外来)?医師|救急医|産婦人科医|非常勤医|常勤医")
 JOB_CONTEXT=re.compile(r"募集職種|募集要項|募集科目|勤務場所|勤務地|採用日|応募資格|給与|勤務時間|雇用形態|随時受付|募集中|若干名|常勤|非常勤|当直|スポット")
 PATH_RECRUIT=re.compile(r"recruit|career|saiyo|saiyou|bosyu|bosh[uū]|kyujin|求人|採用|募集|rec[_-]|staff",re.I)
-from job_classifier import page_evidence, integrate, classify_doctor
+from job_classifier import page_evidence, integrate, classify_doctor, physician_detail
 
 def doctor_evidence(text):
     kind,evidence=classify_doctor(text)
@@ -194,6 +194,7 @@ def links(page,url):
         if p.scheme not in ("http","https") or not p.hostname: continue
         if not (RECRUIT.search(label+" "+unquote(p.path)) or PATH_RECRUIT.search(unquote(p.path)) or (PATH_RECRUIT.search(unquote(url)) and (ROLE.search(label) or re.search(r"doctor|physician",p.path,re.I)))): continue
         score=4 if STRICT_DOCTOR.search(label) else 2 if RECRUIT.search(label) else 1
+        if physician_detail(dest): score+=8
         if re.search(r"医師|doctor",label,re.I) and not EXCLUDE.search(label): score+=2
         out[dest]=max(score,out.get(dest,0))
     return sorted(out,key=lambda x:(-out[x],x))
@@ -208,6 +209,7 @@ def discover(f):
     result=dict(facility_id=f["facility_id"],input_url=f["website"],resolved_url=None,status="not_found",candidates=[],error_detail=None)
     pages=[]
     incomplete=False
+    critical_incomplete=False
     try:
         initial=normalize_url(f["website"])
         try:
@@ -223,6 +225,7 @@ def discover(f):
         queue=[url]+links(page,url)[:8]
         seen=set()
         while queue and len(seen)<12:
+            queue.sort(key=lambda u: (u!=url,not physician_detail(u)))
             target=queue.pop(0)
             if target in seen: continue
             seen.add(target)
@@ -245,9 +248,12 @@ def discover(f):
                 result["candidates"].append(dict(url=final,kind=kind,evidence=evidence["signals"][0]["text"] if evidence["signals"] else "",scope=evidence["scope"],page_decision=evidence["page_decision"],signals=evidence["signals"],physician_closure=evidence["physician_closure"]))
             if target!=url:
                 queue.extend(x for x in links(current,final)[:5] if x not in seen)
-        incomplete=bool(queue) or any(x["kind"] in ("unverified","manual_review") and not x.get("evidence") for x in result["candidates"])
+        missing=[x["url"] for x in result["candidates"] if x["kind"] in ("unverified","manual_review") and not x.get("evidence")]
+        missing.extend(u for u in queue if u not in seen)
+        incomplete=bool(missing)
+        critical_incomplete=any(physician_detail(u) for u in missing)
         result["candidates"]=list({(x["url"],x["kind"]):x for x in result["candidates"]}.values())
-        verdict=integrate(pages,incomplete)
+        verdict=integrate(pages,incomplete,critical_incomplete)
         if verdict["decision"]=="active_candidate":
             result["status"]="doctor_candidate"
         elif any(x["kind"] in ("doctor_candidate","recruitment_candidate","historical_or_closed") or (x["kind"]=="manual_review" and x.get("evidence")) for x in result["candidates"]):
@@ -256,9 +262,10 @@ def discover(f):
         result["status"]="blocked"; result["error_detail"]=str(e)[:200]
     except Exception as e:
         result["status"]="error"; result["error_detail"]=str(e)[:200]
-    verdict=integrate(pages,incomplete or result["status"] in ("blocked","error"))
+    verdict=integrate(pages,incomplete or result["status"] in ("blocked","error"),critical_incomplete)
     result["job_decision"]=verdict["decision"]
     result["decision_reason"]=verdict["reason"]
+    result["review_type"]=verdict["review_type"]
     result["candidates"].append(dict(url=result["resolved_url"] or result["input_url"],kind="facility_decision",**verdict))
     if result["status"] in ("blocked","error","not_found"):
         result["candidates"].append(dict(url=rediscovery_leads(f),kind="official_search_lead",evidence="",scope="unverified_manual_only"))
@@ -285,9 +292,15 @@ def sample():
     previous=api("discovery_results",{"select":"facility_id,status","run_id":"eq."+baseline,"order":"facility_id","limit":1000})
     assert len(previous)==100 and len({r["facility_id"] for r in previous})==100
     selected=[]
+    if os.environ.get("MEDISCOPE_COHORT","development")=="holdout":
+        with open("validation/holdout_ids.csv",encoding="utf-8") as f:
+            cohort=list(csv.DictReader(f))
+        assert len(cohort)==100 and len({r["facility_id"] for r in cohort})==100
+        assert not {r["facility_id"] for r in cohort}&{r["facility_id"] for r in previous}
+        previous=cohort
     for i in range(0,len(previous),20):
         ids=[r["facility_id"] for r in previous[i:i+20]]
-        rows=api("facilities",{"select":"facility_id,website,name,address","facility_id":"in.("+",".join('"'+x.replace('"','\\"')+'"' for x in ids)+")","limit":100})
+        rows=api("facilities",{"select":"facility_id,website,name,address,prefecture,facility_type","facility_id":"in.("+",".join('"'+x.replace('"','\\"')+'"' for x in ids)+")","limit":100})
         selected.extend(rows)
     assert {r["facility_id"] for r in selected}=={r["facility_id"] for r in previous}
     return sorted(selected,key=lambda x:x["facility_id"])
@@ -297,15 +310,18 @@ def main():
     start=time.monotonic()
     started_at=datetime.now(timezone.utc).isoformat()
     rows=sample()
+    with open("blind_review.csv","w",encoding="utf-8-sig",newline="") as f:
+        w=csv.writer(f); w.writerow(["facility_id","name","prefecture","facility_type","address","website","official_site_status","verified_official_url","recruitment_page_status","recruitment_urls","doctor_job_status","facility_attribution","doctor_job_urls","evidence_excerpt","checked_at_jst","notes"])
+        for r in rows: w.writerow([r.get(k,"") for k in ("facility_id","name","prefecture","facility_type","address","website")]+[""]*10)
     assert len(rows)==100 and len({r["facility_id"] for r in rows})==100
     with ThreadPoolExecutor(max_workers=8) as pool:
         results=list(pool.map(discover,rows))
     elapsed=round(time.monotonic()-start,2)
     with open("pilot_results.json","w",encoding="utf-8") as f: json.dump(results,f,ensure_ascii=False,indent=2)
     with open("pilot_review.csv","w",encoding="utf-8-sig",newline="") as f:
-        w=csv.writer(f); w.writerow(["facility_id","input_url","status","job_decision","decision_reason","candidate_urls","manual_truth","manual_notes"])
-        for r in results: w.writerow([r["facility_id"],r["input_url"],r["status"],r["job_decision"],r["decision_reason"]," | ".join(c["url"] for c in r["candidates"]),"",""])
-    summary={"facilities":len(results),"status_counts":dict(Counter(r["status"] for r in results)),"elapsed_seconds":elapsed,"mean_facility_seconds":round(sum(r["elapsed_ms"] for r in results)/100000,2),"baseline_run_id":"caf5304c-a4cd-5cd1-a12d-a58f0f57e5e1","engine_version":"0.4","job_decision_counts":dict(Counter(r["job_decision"] for r in results)),"precision_recall":"not measured; manual review required"}
+        w=csv.writer(f); w.writerow(["facility_id","input_url","status","job_decision","decision_reason","review_type","candidate_urls","manual_truth","manual_notes"])
+        for r in results: w.writerow([r["facility_id"],r["input_url"],r["status"],r["job_decision"],r["decision_reason"],r["review_type"]," | ".join(c["url"] for c in r["candidates"]),"",""])
+    summary={"facilities":len(results),"status_counts":dict(Counter(r["status"] for r in results)),"elapsed_seconds":elapsed,"mean_facility_seconds":round(sum(r["elapsed_ms"] for r in results)/100000,2),"baseline_run_id":"caf5304c-a4cd-5cd1-a12d-a58f0f57e5e1","engine_version":"0.5","cohort":os.environ.get("MEDISCOPE_COHORT","development"),"review_counts":dict(Counter(r["review_type"] for r in results if r["review_type"])),"job_decision_counts":dict(Counter(r["job_decision"] for r in results)),"precision_recall":"not measured; manual review required"}
     with open("pilot_summary.json","w",encoding="utf-8") as f: json.dump(summary,f,ensure_ascii=False,indent=2)
     print(json.dumps(summary,ensure_ascii=False),flush=True)
     run_id=str(uuid.uuid5(uuid.NAMESPACE_URL,"mediscope:"+os.environ.get("GITHUB_RUN_ID",str(uuid.uuid4()))+":"+os.environ.get("GITHUB_RUN_ATTEMPT","1")))
