@@ -1,5 +1,5 @@
 """Mediscope pilot: bounded public-site discovery, not a vacancy verifier."""
-import csv, json, os, re, time, socket, ipaddress, random
+import csv, json, os, re, time, socket, ipaddress, random, uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from urllib.parse import urlsplit, urljoin, urldefrag, urlencode
@@ -176,8 +176,12 @@ def api(path,params=None,body=None):
     headers={"apikey":key,"Content-Type":"application/json","Prefer":"resolution=merge-duplicates,return=minimal"}
     if not key.startswith("sb_secret_"): headers["Authorization"]="Bearer "+key
     req=Request(base+"/rest/v1/"+path+("?" + urlencode(params) if params else ""),headers=headers,data=json.dumps(body,ensure_ascii=False).encode() if body is not None else None)
-    with build_opener(NoRedirect()).open(req,timeout=30) as r:
-        data=r.read(); return json.loads(data) if data else None
+    try:
+        with build_opener(NoRedirect()).open(req,timeout=30) as r:
+            data=r.read(); return json.loads(data) if data else None
+    except HTTPError as e:
+        detail=e.read(2000).decode("utf-8",errors="replace").replace(key,"[REDACTED]")
+        raise RuntimeError(f"Supabase {path}: HTTP {e.code}: {detail}") from None
 
 def sample():
     selected=[]
@@ -195,6 +199,7 @@ def sample():
 def main():
     from collections import Counter
     start=time.monotonic()
+    started_at=datetime.now(timezone.utc).isoformat()
     rows=sample()
     assert len(rows)==100 and len({r["facility_id"] for r in rows})==100
     with ThreadPoolExecutor(max_workers=8) as pool:
@@ -206,6 +211,12 @@ def main():
         for r in results: w.writerow([r["facility_id"],r["input_url"],r["status"]," | ".join(c["url"] for c in r["candidates"]),"",""])
     summary={"facilities":len(results),"status_counts":dict(Counter(r["status"] for r in results)),"elapsed_seconds":elapsed,"mean_facility_seconds":round(sum(r["elapsed_ms"] for r in results)/100000,2),"precision_recall":"not measured; manual review required"}
     with open("pilot_summary.json","w",encoding="utf-8") as f: json.dump(summary,f,ensure_ascii=False,indent=2)
-    for i in range(0,len(results),20): api("discovery_results",{"on_conflict":"facility_id"},results[i:i+20])
-    print(json.dumps(summary,ensure_ascii=False))
+    print(json.dumps(summary,ensure_ascii=False),flush=True)
+    run_id=str(uuid.uuid5(uuid.NAMESPACE_URL,"mediscope:"+os.environ.get("GITHUB_RUN_ID",str(uuid.uuid4()))+":"+os.environ.get("GITHUB_RUN_ATTEMPT","1")))
+    run=dict(run_id=run_id,started_at=started_at,finished_at=None,sample_size=len(results),summary=summary,status="running")
+    api("discovery_runs",{"on_conflict":"run_id"},[run])
+    mapped=[dict(run_id=run_id,facility_id=r["facility_id"],status=r["status"],homepage_url=r["resolved_url"] or r["input_url"],candidates=r["candidates"],elapsed_ms=r["elapsed_ms"],error=r["error_detail"],checked_at=r["checked_at"]) for r in results]
+    for i in range(0,len(mapped),20): api("discovery_results",{"on_conflict":"run_id,facility_id"},mapped[i:i+20])
+    run.update(finished_at=datetime.now(timezone.utc).isoformat(),status="completed")
+    api("discovery_runs",{"on_conflict":"run_id"},[run])
 if __name__=="__main__": main()
