@@ -1,0 +1,11 @@
+# Local secrets and generated data
+.env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
+.venv/
+output/
+data/
+facilities.csv
+*.zip
