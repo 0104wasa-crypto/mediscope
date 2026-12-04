@@ -74,4 +74,17 @@ class DiscoveryTests(unittest.TestCase):
     def test_incomplete(self):
         self.assertEqual(integrate([],True)["decision"],"needs_review")
 
+
+    def test_irrelevant_failure_does_not_veto(self):
+        p=page_evidence("非常勤医師を募集しています","https://example.org/recruit/doctor")
+        self.assertEqual(integrate([p],True,False)["decision"],"active_candidate")
+        self.assertEqual(integrate([p],True,True)["review_type"],"promising")
+    def test_review_types(self):
+        self.assertEqual(integrate([],True)["review_type"],"unavailable")
+        p=page_evidence("医師","https://example.org/recruit/")
+        self.assertEqual(integrate([p])["review_type"],"insufficient_evidence")
+    def test_detail_priority(self):
+        p=Page('<a href="/recruit/nurse">看護師募集</a><a href="/recruit/doctor">医師</a>')
+        self.assertEqual(links(p,"https://example.org/recruit/")[0],"https://example.org/recruit/doctor")
+
 if __name__=="__main__": unittest.main()
