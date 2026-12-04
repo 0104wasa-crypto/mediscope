@@ -29,7 +29,9 @@ def normalize_url(url):
     host=(p.hostname or "").replace(" ","").replace("\u3000","").encode("idna").decode("ascii")
     if p.username or p.password or not host: raise ValueError("invalid URL")
     netloc=host+(":"+str(p.port) if p.port else "")
-    return urlunsplit((p.scheme,netloc,quote(p.path,safe="/%:@!def safe_url(url):'()*+,;=-._~"),quote(p.query,safe="%=&?/:@!
+    return urlunsplit((p.scheme,netloc,quote(p.path,safe="/%:@!$&'()*+,;=-._~"),quote(p.query,safe="%=&?/:@!$'()*+,;~-._"),""))
+
+def safe_url(url):
     p = urlsplit(url)
     if p.scheme not in ("https","http") or not p.hostname or p.username or p.password:
         raise ValueError("unsupported URL")
