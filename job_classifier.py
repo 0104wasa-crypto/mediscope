@@ -60,20 +60,28 @@ def page_evidence(text,url="",today=None):
     else: kind="excluded"
     return {"page_decision":kind,"signals":[{"type":k,"text":t[:240]} for k,t in hits[:12]],"recruitment_page":bool(recruit_path or any(RECRUIT.search(x) for x in lines)),"physician_closure":any(k=="closed" for k,_ in hits)}
 
-def integrate(pages,incomplete=False):
-    """Conservative facility-level decision; scope still needs separate verification."""
+def physician_detail(url):
+    path=unquote(urlsplit(url).path)
+    return bool(PATH.search(path) and re.search(r"doctor|physician|医師|jokin|hijokin",path,re.I))
+
+def integrate(pages,incomplete=False,critical_incomplete=False):
     active=[p for p in pages if p.get("page_decision")=="active"]
     closed=[p for p in pages if p.get("physician_closure")]
     review=[p for p in pages if p.get("page_decision")=="review"]
+    # A specific closure must never be overridden by a generic recruiting index.
     if closed:
-        return {"decision":"needs_review" if active else "excluded","reason":"closure_conflict" if active else "explicit_closure"}
+        return {"decision":"needs_review" if active else "excluded","reason":"closure_conflict" if active else "explicit_closure","review_type":"conflict" if active else None}
     if active:
-        if incomplete or any(p.get("scope")=="group_or_facility_unverified" for p in active):
-            return {"decision":"needs_review","reason":"incomplete_or_group_scope"}
-        return {"decision":"active_candidate","reason":"positive_job_evidence"}
-    if review or incomplete:
-        return {"decision":"needs_review","reason":"ambiguous_or_incomplete"}
-    return {"decision":"excluded","reason":"no_current_physician_evidence_in_scope"}
+        if any(p.get("scope")=="group_or_facility_unverified" for p in active):
+            return {"decision":"needs_review","reason":"group_scope","review_type":"promising"}
+        if critical_incomplete:
+            return {"decision":"needs_review","reason":"physician_detail_unavailable","review_type":"promising"}
+        return {"decision":"active_candidate","reason":"positive_job_evidence","review_type":None}
+    if review:
+        return {"decision":"needs_review","reason":"weak_physician_evidence","review_type":"promising" if any(physician_detail(p.get("url","")) for p in review) else "insufficient_evidence"}
+    if incomplete or critical_incomplete:
+        return {"decision":"needs_review","reason":"incomplete_discovery","review_type":"unavailable"}
+    return {"decision":"excluded","reason":"no_current_physician_evidence_in_scope","review_type":None}
 
 def classify_doctor(text,today=None,url=""):
     p=page_evidence(text,url,today)
