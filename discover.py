@@ -174,7 +174,7 @@ def classify_doctor(text,today=None,url=""):
         window=" ".join(lines[max(0,n-1):n+3])
         role=ROLE.search(clean)
         explicit=STRICT_DOCTOR.search(clean)
-        structured=role and context and JOB_CONTEXT.search(window) and not re.search(r"医師紹介|担当医師|医師一覧|医師会|医師監修|医師しか採用",clean)
+        structured=role and context and JOB_CONTEXT.search(window) and (PATH_RECRUIT.search(unquote(url)) or re.search(r"募集職種|募集要項|募集科目|勤務場所|勤務地|随時受付|募集中",window)) and not re.search(r"医師紹介|担当医師|医師一覧|医師会|医師監修|医師しか採用",clean)
         if not (explicit or structured): continue
         evidence=clean[:240]
         years=[int(x) for x in YEAR.findall(clean)]
@@ -222,11 +222,16 @@ def links(page,url):
         except (ValueError,UnicodeError): continue
         p=urlsplit(dest)
         if p.scheme not in ("http","https") or not p.hostname: continue
-        if not (RECRUIT.search(label+" "+unquote(p.path)) or PATH_RECRUIT.search(unquote(p.path)) or (PATH_RECRUIT.search(unquote(url)) and ROLE.search(label))): continue
+        if not (RECRUIT.search(label+" "+unquote(p.path)) or PATH_RECRUIT.search(unquote(p.path)) or (PATH_RECRUIT.search(unquote(url)) and (ROLE.search(label) or re.search(r"doctor|physician",p.path,re.I)))): continue
         score=4 if STRICT_DOCTOR.search(label) else 2 if RECRUIT.search(label) else 1
         if re.search(r"医師|doctor",label,re.I) and not EXCLUDE.search(label): score+=2
         out[dest]=max(score,out.get(dest,0))
     return sorted(out,key=lambda x:(-out[x],x))
+
+def rediscovery_leads(f):
+    from urllib.parse import urlencode
+    q=f.get("name","")+" "+f.get("address","")+" 公式 医療機関"
+    return "https://www.google.com/search?"+urlencode({"q":q})
 
 def discover(f):
     start=time.monotonic()
@@ -261,19 +266,21 @@ def discover(f):
                 except Exception as e:
                     result["candidates"].append(dict(url=target,evidence="",kind="unverified",error=str(e)[:180])); continue
             kind,evidence=classify_doctor(current.text,url=final)
-            if evidence or (target!=url and (RECRUIT.search(current.text) or PATH_RECRUIT.search(unquote(final)))):
+            if evidence or RECRUIT.search(current.text) and (target!=url or re.search(r"(?:看護師|医療事務|スタッフ|職員).{0,8}募集",current.text)) or (target!=url and PATH_RECRUIT.search(unquote(final))):
                 result["candidates"].append(dict(url=final,evidence=evidence,kind=kind,scope="group_or_facility_unverified" if urlsplit(final).hostname!=urlsplit(url).hostname else "facility_or_group_unverified"))
             if target!=url:
                 queue.extend(x for x in links(current,final)[:5] if x not in seen)
         result["candidates"]=list({(x["url"],x["kind"]):x for x in result["candidates"]}.values())
         if any(x["kind"]=="doctor_candidate" for x in result["candidates"]):
             result["status"]="doctor_candidate"
-        elif result["candidates"]:
+        elif any(x["kind"] in ("recruitment_candidate","historical_or_closed") or (x["kind"]=="manual_review" and x.get("evidence")) for x in result["candidates"]):
             result["status"]="recruitment_candidate"
     except PermissionError as e:
         result["status"]="blocked"; result["error_detail"]=str(e)[:200]
     except Exception as e:
         result["status"]="error"; result["error_detail"]=str(e)[:200]
+    if result["status"] in ("blocked","error","not_found"):
+        result["candidates"].append(dict(url=rediscovery_leads(f),kind="official_search_lead",evidence="",scope="unverified_manual_only"))
     result["elapsed_ms"]=round((time.monotonic()-start)*1000)
     result["checked_at"]=datetime.now(timezone.utc).isoformat()
     return result
@@ -299,7 +306,7 @@ def sample():
     selected=[]
     for i in range(0,len(previous),20):
         ids=[r["facility_id"] for r in previous[i:i+20]]
-        rows=api("facilities",{"select":"facility_id,website","facility_id":"in.("+",".join('"'+x.replace('"','\\"')+'"' for x in ids)+")","limit":100})
+        rows=api("facilities",{"select":"facility_id,website,name,address","facility_id":"in.("+",".join('"'+x.replace('"','\\"')+'"' for x in ids)+")","limit":100})
         selected.extend(rows)
     assert {r["facility_id"] for r in selected}=={r["facility_id"] for r in previous}
     return sorted(selected,key=lambda x:x["facility_id"])
