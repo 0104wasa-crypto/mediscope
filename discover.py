@@ -9,7 +9,7 @@ from urllib.error import HTTPError
 from html.parser import HTMLParser
 from threading import Lock
 
-UA = "MediscopePilot/0.3"
+UA = "MediscopePilot/0.4"
 RECRUIT = re.compile(r"採用|求人|募集|リクルート|recruit|career|employment", re.I)
 DOCTOR = re.compile(r"医師募集|医師採用|医師求人|医師.{0,20}(?:募集|採用|求人)|(?:募集|採用).{0,12}医師|doctor.{0,12}(?:recruit|job)", re.I)
 EXCLUDE = re.compile(r"歯科医師|研修医|初期研修|専攻医|医師事務|医師補助")
@@ -161,39 +161,7 @@ FILLED=re.compile(r"医師(?:の募集|枠|について)?\s*(?:は|が|を)?\s*(
 ROLE=re.compile(r"(?:常勤|非常勤|当直|救急|勤務|専門|外来)?医師|救急医|産婦人科医|非常勤医|常勤医")
 JOB_CONTEXT=re.compile(r"募集職種|募集要項|募集科目|勤務場所|勤務地|採用日|応募資格|給与|勤務時間|雇用形態|随時受付|募集中|若干名|常勤|非常勤|当直|スポット")
 PATH_RECRUIT=re.compile(r"recruit|career|saiyo|saiyou|bosyu|bosh[uū]|kyujin|求人|採用|募集|rec[_-]|staff",re.I)
-def classify_doctor(text,today=None,url=""):
-    year=(today or datetime.now(timezone.utc)).year
-    stale=[]; live=[]; uncertain=[]
-    lines=[x.strip(" |") for x in text.splitlines() if x.strip(" |")]
-    context=bool(RECRUIT.search(text) or PATH_RECRUIT.search(unquote(url)))
-    clean_text=EXCLUDE.sub(" ",text)
-    filled=FILLED.search(clean_text)
-    if filled:
-        return "historical_or_closed",filled.group(0)
-    for n,line in enumerate(lines):
-        clean=EXCLUDE.sub(" ",line)
-        # Table cells stay together, headings can be followed by nearby job fields.
-        window=" ".join(lines[max(0,n-1):n+3])
-        role=ROLE.search(clean)
-        explicit=STRICT_DOCTOR.search(clean)
-        structured=role and context and JOB_CONTEXT.search(window) and (PATH_RECRUIT.search(unquote(url)) or re.search(r"募集職種|募集要項|募集科目|勤務場所|勤務地|随時受付|募集中",window)) and not re.search(r"医師紹介|担当医師|医師一覧|医師会|医師監修|医師しか採用",clean)
-        if not (explicit or structured): continue
-        evidence=clean[:240]
-        years=[int(x) for x in YEAR.findall(clean)]
-        if CLOSED.search(clean) or (years and max(years)<year-1):
-            stale.append(evidence)
-        elif re.search(r"問い合わせ|お問い合わせ|詳細は.{0,10}連絡",clean) and not re.search(r"募集中|募集します|募集しています|募集要項",clean):
-            uncertain.append(evidence)
-        elif re.search(r"医師紹介|医師事務|医師補助",clean) and not re.search(r"医師\s*を\s*募集|医師募集|医師求人",clean):
-            continue
-        else:
-            live.append(evidence)
-    if live and (stale or CLOSED.search(clean_text)):
-        return "manual_review",live[0]
-    if live: return "doctor_candidate",live[0]
-    if stale: return "historical_or_closed",stale[0]
-    if uncertain: return "manual_review",uncertain[0]
-    return "recruitment_candidate",""
+from job_classifier import page_evidence, integrate, classify_doctor
 
 def doctor_evidence(text):
     kind,evidence=classify_doctor(text)
@@ -238,6 +206,8 @@ def rediscovery_leads(f):
 def discover(f):
     start=time.monotonic()
     result=dict(facility_id=f["facility_id"],input_url=f["website"],resolved_url=None,status="not_found",candidates=[],error_detail=None)
+    pages=[]
+    incomplete=False
     try:
         initial=normalize_url(f["website"])
         try:
@@ -267,20 +237,29 @@ def discover(f):
                     if DENY.search(current.all_text): raise PermissionError("possible usage restriction")
                 except Exception as e:
                     result["candidates"].append(dict(url=target,evidence="",kind="unverified",error=str(e)[:180])); continue
-            kind,evidence=classify_doctor(current.text,url=final)
-            if evidence or RECRUIT.search(current.text) and (target!=url or re.search(r"(?:看護師|医療事務|スタッフ|職員).{0,8}募集",current.text)) or (target!=url and PATH_RECRUIT.search(unquote(final))):
-                result["candidates"].append(dict(url=final,evidence=evidence,kind=kind,scope="group_or_facility_unverified" if urlsplit(final).hostname!=urlsplit(url).hostname else "facility_or_group_unverified"))
+            evidence=page_evidence(current.text,final)
+            evidence.update(url=final,scope="group_or_facility_unverified" if urlsplit(final).hostname!=urlsplit(url).hostname else "facility_or_group_unverified")
+            pages.append(evidence)
+            kind={"active":"doctor_candidate","review":"manual_review","closed":"historical_or_closed","historical":"historical_or_closed","excluded":"recruitment_candidate"}[evidence["page_decision"]]
+            if evidence["signals"] or (target!=url and evidence["recruitment_page"] and not re.search(r"/(?:dr[_-]?staff|staff|profile|members?)(?:[./_-]|$)",urlsplit(final).path,re.I)):
+                result["candidates"].append(dict(url=final,kind=kind,evidence=evidence["signals"][0]["text"] if evidence["signals"] else "",scope=evidence["scope"],page_decision=evidence["page_decision"],signals=evidence["signals"],physician_closure=evidence["physician_closure"]))
             if target!=url:
                 queue.extend(x for x in links(current,final)[:5] if x not in seen)
+        incomplete=bool(queue) or any(x["kind"] in ("unverified","manual_review") and not x.get("evidence") for x in result["candidates"])
         result["candidates"]=list({(x["url"],x["kind"]):x for x in result["candidates"]}.values())
-        if any(x["kind"]=="doctor_candidate" for x in result["candidates"]):
+        verdict=integrate(pages,incomplete)
+        if verdict["decision"]=="active_candidate":
             result["status"]="doctor_candidate"
-        elif any(x["kind"] in ("recruitment_candidate","historical_or_closed") or (x["kind"]=="manual_review" and x.get("evidence")) for x in result["candidates"]):
+        elif any(x["kind"] in ("doctor_candidate","recruitment_candidate","historical_or_closed") or (x["kind"]=="manual_review" and x.get("evidence")) for x in result["candidates"]):
             result["status"]="recruitment_candidate"
     except PermissionError as e:
         result["status"]="blocked"; result["error_detail"]=str(e)[:200]
     except Exception as e:
         result["status"]="error"; result["error_detail"]=str(e)[:200]
+    verdict=integrate(pages,incomplete or result["status"] in ("blocked","error"))
+    result["job_decision"]=verdict["decision"]
+    result["decision_reason"]=verdict["reason"]
+    result["candidates"].append(dict(url=result["resolved_url"] or result["input_url"],kind="facility_decision",**verdict))
     if result["status"] in ("blocked","error","not_found"):
         result["candidates"].append(dict(url=rediscovery_leads(f),kind="official_search_lead",evidence="",scope="unverified_manual_only"))
     result["elapsed_ms"]=round((time.monotonic()-start)*1000)
@@ -324,9 +303,9 @@ def main():
     elapsed=round(time.monotonic()-start,2)
     with open("pilot_results.json","w",encoding="utf-8") as f: json.dump(results,f,ensure_ascii=False,indent=2)
     with open("pilot_review.csv","w",encoding="utf-8-sig",newline="") as f:
-        w=csv.writer(f); w.writerow(["facility_id","input_url","status","candidate_urls","manual_truth","manual_notes"])
-        for r in results: w.writerow([r["facility_id"],r["input_url"],r["status"]," | ".join(c["url"] for c in r["candidates"]),"",""])
-    summary={"facilities":len(results),"status_counts":dict(Counter(r["status"] for r in results)),"elapsed_seconds":elapsed,"mean_facility_seconds":round(sum(r["elapsed_ms"] for r in results)/100000,2),"baseline_run_id":"caf5304c-a4cd-5cd1-a12d-a58f0f57e5e1","engine_version":"0.3","precision_recall":"not measured; manual review required"}
+        w=csv.writer(f); w.writerow(["facility_id","input_url","status","job_decision","decision_reason","candidate_urls","manual_truth","manual_notes"])
+        for r in results: w.writerow([r["facility_id"],r["input_url"],r["status"],r["job_decision"],r["decision_reason"]," | ".join(c["url"] for c in r["candidates"]),"",""])
+    summary={"facilities":len(results),"status_counts":dict(Counter(r["status"] for r in results)),"elapsed_seconds":elapsed,"mean_facility_seconds":round(sum(r["elapsed_ms"] for r in results)/100000,2),"baseline_run_id":"caf5304c-a4cd-5cd1-a12d-a58f0f57e5e1","engine_version":"0.4","job_decision_counts":dict(Counter(r["job_decision"] for r in results)),"precision_recall":"not measured; manual review required"}
     with open("pilot_summary.json","w",encoding="utf-8") as f: json.dump(summary,f,ensure_ascii=False,indent=2)
     print(json.dumps(summary,ensure_ascii=False),flush=True)
     run_id=str(uuid.uuid5(uuid.NAMESPACE_URL,"mediscope:"+os.environ.get("GITHUB_RUN_ID",str(uuid.uuid4()))+":"+os.environ.get("GITHUB_RUN_ATTEMPT","1")))
