@@ -1,0 +1,21 @@
+name: Day 3 pilot
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mediscope-pilot
+  cancel-in-progress: false
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unit tests
+        run: python3 -m unittest test_discovery.py -v
+      - name: Discover 100 facilities
+        env:
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: python3 discovery.py
