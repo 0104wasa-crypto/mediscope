@@ -36,9 +36,11 @@ def page_evidence(text,url="",today=None):
         if explicit and years and max(years)<year-1:
             hits.append(("historical",line)); continue
         fields=set(FIELDS.findall(window))
-        if explicit and (STRONG.search(line) or (recruit_path and len(fields)>=2)):
+        if INQUIRY.search(line) and not STRONG.search(line):
+            hits.append(("review",line))
+        elif explicit and (STRONG.search(line) or (recruit_path and len(fields)>=2) or re.search(r"医師募集\s*(?:月|火|水|木|金|土|日)曜日",line)):
             hits.append(("active",line))
-        elif recruit_path and len(fields)>=2 and not PROFILE.search(window):
+        elif recruit_path and (len(fields)>=2 or ("|" in line and re.search(r"常勤|非常勤|当直",line) and re.search(r"採用|募集",window))) and not PROFILE.search(window):
             hits.append(("active",line))
         elif explicit or (recruit_path and (FIELDS.search(window) or line=="医師")):
             hits.append(("review",line))
