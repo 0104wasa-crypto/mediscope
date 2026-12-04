@@ -1,5 +1,6 @@
 import unittest
 from discover import Page, links, doctor_evidence, classify_doctor, same_org
+from job_classifier import page_evidence, integrate
 class DiscoveryTests(unittest.TestCase):
     def test_links(self):
         p=Page('<a href="/recruit">採用情報</a><a href="/access">アクセス</a><a href="/doctor">医師募集</a>')
@@ -50,5 +51,27 @@ class DiscoveryTests(unittest.TestCase):
         self.assertIn("https://example.org/doctor.html",links(p,"https://example.org/recruit/"))
     def test_non_job_context(self):
         self.assertFalse(doctor_evidence("常勤医師\n外来診療\n診療時間"))
+
+
+    def test_cross_page_closed_wins(self):
+        a=page_evidence("医師求人情報はこちら","https://example.org/recruit/")
+        b=page_evidence("只今、医師は充足しております。","https://example.org/recruit/doctor")
+        self.assertEqual(integrate([a,b])["decision"],"excluded")
+    def test_conflict_review(self):
+        a=page_evidence("非常勤医師を募集しています","https://example.org/recruit/")
+        b=page_evidence("医師は充足しております。","https://example.org/recruit/doctor")
+        self.assertEqual(integrate([a,b])["decision"],"needs_review")
+    def test_profiles(self):
+        for s in ["常勤の院長の他は非常勤医として診療をしています。","国立精神・神経医療研究センター 非常勤医師","医師との連携の良さを生かした訪問看護"]:
+            self.assertEqual(page_evidence(s,"https://example.org/staff/")["page_decision"],"excluded")
+    def test_bare_role(self):
+        self.assertEqual(page_evidence("医師","https://example.org/recruit/")["page_decision"],"review")
+    def test_active_group_review(self):
+        p=page_evidence("非常勤医師を募集しています","https://example.org/recruit/")
+        self.assertEqual(integrate([p])["decision"],"active_candidate")
+        p["scope"]="group_or_facility_unverified"
+        self.assertEqual(integrate([p])["decision"],"needs_review")
+    def test_incomplete(self):
+        self.assertEqual(integrate([],True)["decision"],"needs_review")
 
 if __name__=="__main__": unittest.main()
