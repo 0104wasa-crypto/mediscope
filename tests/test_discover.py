@@ -34,4 +34,21 @@ class DiscoveryTests(unittest.TestCase):
                 discover.allowed("https://test.example.org/private")
         discover.ROBOTS.clear()
 
+
+    def test_filled(self):
+        self.assertEqual(classify_doctor("医師求人情報\n只今、医師は充足しております。")[0],"historical_or_closed")
+    def test_table(self):
+        page=Page("<main><h1>採用情報</h1><table><tr><th>医師</th><td>常勤</td><td>整形外科</td></tr></table></main>")
+        self.assertEqual(classify_doctor(page.text,url="https://example.org/recruit")[0],"doctor_candidate")
+    def test_inquiry(self):
+        self.assertEqual(classify_doctor("医師の求人は直接お問い合わせ下さい。")[0],"manual_review")
+    def test_url_normalization(self):
+        from discover import normalize_url
+        self.assertEqual(normalize_url("https://www.flower-clinic .com/求人案内"),"https://www.flower-clinic.com/%E6%B1%82%E4%BA%BA%E6%A1%88%E5%86%85")
+    def test_japanese_url_and_doctor_link(self):
+        p=Page('<a href="/%E6%B1%82%E4%BA%BA/">求人</a><a href="/doctor.html">医師</a>')
+        self.assertIn("https://example.org/doctor.html",links(p,"https://example.org/recruit/"))
+    def test_non_job_context(self):
+        self.assertFalse(doctor_evidence("常勤医師\n外来診療\n診療時間"))
+
 if __name__=="__main__": unittest.main()
