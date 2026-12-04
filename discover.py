@@ -9,7 +9,7 @@ from urllib.error import HTTPError
 from html.parser import HTMLParser
 from threading import Lock
 
-UA = "MediscopePilot/0.1"
+UA = "MediscopePilot/0.2"
 RECRUIT = re.compile(r"採用|求人|募集|リクルート|recruit|career|employment", re.I)
 DOCTOR = re.compile(r"医師募集|医師採用|医師求人|医師.{0,20}(?:募集|採用|求人)|(?:募集|採用).{0,12}医師|doctor.{0,12}(?:recruit|job)", re.I)
 EXCLUDE = re.compile(r"歯科医師|研修医|初期研修|専攻医|医師事務|医師補助")
@@ -148,7 +148,7 @@ class Page(HTMLParser):
     def all_text(self): return " ".join(self.all_parts)
 
 STRICT_DOCTOR=re.compile(r"(?:常勤|非常勤|勤務|外来|当直)?医師\s*(?:[（(][^）)\n]{1,25}[）)])?\s*(?:を\s*)?(?:の\s*)?(?:募集|採用情報|求人情報|求人|採用募集)|(?:募集職種|募集対象|募集科目)\s*[:：]?\s*(?:常勤|非常勤)?医師|(?:募集|求人)\s*[:：]\s*(?:常勤|非常勤)?医師",re.I)
-CLOSED=re.compile(r"募集(?:を)?(?:終了|停止|休止|締め切|締切)|現在.{0,12}募集(?:していません|しておりません|はありません|なし)|受付終了|採用予定なし|募集終了")
+CLOSED=re.compile(r"募集(?:を|は)?(?:終了|停止|休止|締め切|締切)|現在.{0,12}募集(?:していません|しておりません|はありません|なし)|受付終了|採用予定なし|募集終了")
 YEAR=re.compile(r"(?<!\d)(20\d{2})\s*(?:年(?:度)?|[./-]\d{1,2}[./-]\d{1,2})")
 def classify_doctor(text, today=None):
     year=(today or datetime.now(timezone.utc)).year
@@ -165,6 +165,7 @@ def classify_doctor(text, today=None):
         else:
             live.append(evidence)
     if live and stale: return "manual_review",live[0]
+    if live and CLOSED.search(text): return "manual_review",live[0]
     if live: return "doctor_candidate",live[0]
     if stale: return "historical_or_closed",stale[0]
     return "recruitment_candidate",""
@@ -198,7 +199,8 @@ def links(page,url):
         p=urlsplit(dest)
         if p.scheme not in ("http","https") or not p.hostname: continue
         if not RECRUIT.search(label+" "+p.path): continue
-        score=4 if DOCTOR.search(label) else 2 if RECRUIT.search(label) else 1
+        score=4 if STRICT_DOCTOR.search(label) else 2 if RECRUIT.search(label) else 1
+        if re.search(r"医師|doctor",label,re.I) and not EXCLUDE.search(label): score+=2
         out[dest]=max(score,out.get(dest,0))
     return sorted(out,key=lambda x:(-out[x],x))
 
