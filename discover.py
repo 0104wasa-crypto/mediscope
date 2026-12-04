@@ -58,17 +58,41 @@ def allowed(url):
     with LOCK:
         cached=ROBOTS.get(origin)
     if cached is None:
-        status, headers, raw=raw_get(origin+"/robots.txt")
-        if status in (404,410):
-            cached=True
-        elif status==200:
-            parser=RobotFileParser()
-            parser.parse(raw.decode("utf-8",errors="replace").splitlines())
-            cached=parser if not parser.crawl_delay(UA) or parser.crawl_delay(UA)<=1.5 else False
-        else:
-            cached=False
+        target=origin+"/robots.txt"
+        try:
+            for _ in range(6):
+                status, headers, raw=raw_get(target)
+                if status in (301,302,303,307,308) and headers.get("Location"):
+                    target=urljoin(target,headers["Location"])
+                    continue
+                break
+            else:
+                raise PermissionError("robots_redirect_limit")
+            if status in (404,410):
+                cached=(True,"robots_absent")
+            elif status==200:
+                body=raw.decode("utf-8-sig",errors="replace")
+                if re.search(r"<(?:html|!doctype|head|body)\b",body,re.I):
+                    cached=(False,"robots_unexpected_html")
+                else:
+                    parser=RobotFileParser()
+                    parser.parse(body.splitlines())
+                    delay=parser.crawl_delay(UA)
+                    rate=parser.request_rate(UA)
+                    # Conservative: defer sites requesting slower rates.
+                    if (delay and delay>1.5) or (rate and rate.seconds/max(rate.requests,1)>1.5):
+                        cached=(False,"robots_slow_rate_manual_review")
+                    else:
+                        cached=(parser,"robots_disallow")
+            else:
+                cached=(False,"robots_http_"+str(status))
+        except Exception as e:
+            cached=(False,"robots_fetch_error:"+type(e).__name__)
         with LOCK: ROBOTS[origin]=cached
-    return cached if isinstance(cached,bool) else cached.can_fetch(UA,url)
+    rule, reason=cached
+    if not (rule if isinstance(rule,bool) else rule.can_fetch(UA,url)):
+        raise PermissionError(reason)
+    return True
 
 def decode(raw,headers):
     charset=headers.get_content_charset()
@@ -81,7 +105,7 @@ def decode(raw,headers):
 
 def get_page(url):
     for _ in range(5):
-        if not allowed(url): raise PermissionError("robots unavailable/disallowed")
+        allowed(url)
         status,headers,raw=raw_get(url)
         if status in (301,302,303,307,308) and headers.get("Location"):
             url=urljoin(url,headers["Location"]); continue
@@ -92,35 +116,85 @@ def get_page(url):
     raise ValueError("redirect limit")
 
 class Page(HTMLParser):
+    """Keep navigation links for discovery, but exclude navigation text from evidence."""
+    HIDDEN={"script","style","noscript","template"}
+    CHROME={"header","footer","nav","aside"}
+    BLOCK={"p","div","li","h1","h2","h3","h4","tr","td","section","article","br"}
     def __init__(self,html):
         super().__init__(convert_charrefs=True)
-        self.links=[]; self.parts=[]; self.a=None; self.skip=0
-        self.feed(html)
+        self.links=[]; self.parts=[]; self.all_parts=[]; self.a=None
+        self.hidden=[]; self.chrome=[]; self.feed(html)
     def handle_starttag(self,tag,attrs):
         attrs=dict(attrs)
-        if tag in ("script","style"): self.skip+=1
+        if tag in self.HIDDEN: self.hidden.append(tag)
+        if tag in self.CHROME: self.chrome.append(tag)
+        if tag in self.BLOCK and not self.chrome: self.parts.append("\n")
         if tag=="a":
-            self.a=[attrs.get("href",""),attrs.get("title","")+" "+attrs.get("aria-label","")]
-        if tag=="img" and self.a: self.a[1]+=" "+attrs.get("alt","")
+            self.a=[attrs.get("href","") or "",(attrs.get("title","") or "")+" "+(attrs.get("aria-label","") or "")]
+        if tag=="img" and self.a: self.a[1]+=" "+(attrs.get("alt","") or "")
     def handle_endtag(self,tag):
-        if tag in ("script","style"): self.skip=max(0,self.skip-1)
+        if tag in self.hidden: self.hidden.remove(tag)
+        if tag in self.chrome: self.chrome.remove(tag)
+        if tag in self.BLOCK and not self.chrome: self.parts.append("\n")
         if tag=="a" and self.a: self.links.append(self.a); self.a=None
     def handle_data(self,data):
-        if not self.skip:
-            self.parts.append(data)
+        if not self.hidden:
+            self.all_parts.append(data)
+            if not self.chrome: self.parts.append(data)
             if self.a: self.a[1]+=" "+data
     @property
-    def text(self): return re.sub(r"\s+"," "," ".join(self.parts))
+    def text(self): return "\n".join(re.sub(r"[ \t\r]+"," ",x).strip() for x in "".join(self.parts).splitlines() if x.strip())
+    @property
+    def all_text(self): return " ".join(self.all_parts)
+
+STRICT_DOCTOR=re.compile(r"(?:常勤|非常勤|勤務|外来|当直)?医師\s*(?:[（(][^）)\n]{1,25}[）)])?\s*(?:を\s*)?(?:の\s*)?(?:募集|採用情報|求人情報|求人|採用募集)|(?:募集職種|募集対象|募集科目)\s*[:：]?\s*(?:常勤|非常勤)?医師|(?:募集|求人)\s*[:：]\s*(?:常勤|非常勤)?医師",re.I)
+CLOSED=re.compile(r"募集(?:を)?(?:終了|停止|休止|締め切|締切)|現在.{0,12}募集(?:していません|しておりません|はありません|なし)|受付終了|採用予定なし|募集終了")
+YEAR=re.compile(r"(?<!\d)(20\d{2})\s*(?:年(?:度)?|[./-]\d{1,2}[./-]\d{1,2})")
+def classify_doctor(text, today=None):
+    year=(today or datetime.now(timezone.utc)).year
+    stale=[]; live=[]
+    for line in text.splitlines():
+        clean=EXCLUDE.sub(" ",line)
+        if not STRICT_DOCTOR.search(clean): continue
+        evidence=clean[:240]
+        years=[int(x) for x in YEAR.findall(clean)]
+        if CLOSED.search(clean) or (years and max(years)<year-1):
+            stale.append(evidence)
+        elif re.search(r"医師紹介|医師事務|医師補助",clean) and not re.search(r"医師\s*を\s*募集|医師募集|医師求人",clean):
+            continue
+        else:
+            live.append(evidence)
+    if live and stale: return "manual_review",live[0]
+    if live: return "doctor_candidate",live[0]
+    if stale: return "historical_or_closed",stale[0]
+    return "recruitment_candidate",""
 
 def doctor_evidence(text):
-    clean=EXCLUDE.sub(" ",text)
-    m=DOCTOR.search(clean)
-    return clean[max(0,m.start()-20):m.end()+60] if m else ""
+    kind,evidence=classify_doctor(text)
+    return evidence if kind=="doctor_candidate" else ""
+
+def org_domain(host):
+    labels=(host or "").lower().rstrip(".").split(".")
+    # Only common well-understood suffixes; unknown suffixes require review.
+    if len(labels)>=3 and ".".join(labels[-2:]) in {"co.jp","or.jp","ne.jp","ac.jp","go.jp","gr.jp"}:
+        return ".".join(labels[-3:])
+    if len(labels)>=2 and labels[-1] in {"com","org","net","jp"} and ".".join(labels[-2:]) not in {"co.jp","or.jp","ne.jp","ac.jp","go.jp","gr.jp","lg.jp","ad.jp","ed.jp"}:
+        if labels[-2] in {"github","wordpress","blogspot","wixsite","jimdosite","amebaownd","weebly","fc2","webnode","sakura","onamae","cloudfront","azurewebsites","herokuapp","vercel","netlify"}: return None
+        if labels[-1]=="jp" and len(labels)>2: return None
+        return ".".join(labels[-2:])
+    return None
+
+def same_org(a,b):
+    x,y=urlsplit(a).hostname,urlsplit(b).hostname
+    if x==y: return True
+    d=org_domain(x)
+    return bool(d and d==org_domain(y))
+
 
 def links(page,url):
     out={}
     for href,label in page.links:
-        dest=urldefrag(urljoin(url,href))[0]
+        dest=urldefrag(urljoin(url,href.strip()))[0]
         p=urlsplit(dest)
         if p.scheme not in ("http","https") or not p.hostname: continue
         if not RECRUIT.search(label+" "+p.path): continue
@@ -134,7 +208,7 @@ def discover(f):
     try:
         url,html=get_page(f["website"]); result["resolved_url"]=url
         page=Page(html)
-        if DENY.search(page.text): raise PermissionError("possible usage restriction")
+        if DENY.search(page.all_text): raise PermissionError("possible usage restriction")
         queue=[url]+links(page,url)[:5]
         seen=set()
         while queue and len(seen)<6:
@@ -144,19 +218,20 @@ def discover(f):
             if target==url: current=page; final=url
             else:
                 # External recruitment hosts and PDF links are recorded for manual review only.
-                if urlsplit(target).hostname!=urlsplit(url).hostname or urlsplit(target).path.lower().endswith(".pdf"):
+                if not same_org(target,url) or urlsplit(target).path.lower().endswith(".pdf"):
                     result["candidates"].append(dict(url=target,evidence="",kind="manual_review")); continue
                 try:
                     final,body=get_page(target)
                     current=Page(body)
-                    if DENY.search(current.text): raise PermissionError("possible usage restriction")
+                    if DENY.search(current.all_text): raise PermissionError("possible usage restriction")
                 except Exception as e:
                     result["candidates"].append(dict(url=target,evidence="",kind="unverified",error=str(e)[:180])); continue
-            evidence=doctor_evidence(current.text)
+            kind,evidence=classify_doctor(current.text)
             if evidence or target!=url:
-                result["candidates"].append(dict(url=final,evidence=evidence,kind="doctor_candidate" if evidence else "recruitment_candidate"))
+                result["candidates"].append(dict(url=final,evidence=evidence,kind=kind,scope="facility_unverified" if urlsplit(final).hostname!=urlsplit(url).hostname else "facility_or_group_unverified"))
             if target!=url:
                 queue.extend(x for x in links(current,final)[:3] if x not in seen)
+        result["candidates"]=list({(x["url"],x["kind"]):x for x in result["candidates"]}.values())
         if any(x["kind"]=="doctor_candidate" for x in result["candidates"]):
             result["status"]="doctor_candidate"
         elif result["candidates"]:
@@ -184,17 +259,16 @@ def api(path,params=None,body=None):
         raise RuntimeError(f"Supabase {path}: HTTP {e.code}: {detail}") from None
 
 def sample():
+    baseline="caf5304c-a4cd-5cd1-a12d-a58f0f57e5e1"
+    previous=api("discovery_results",{"select":"facility_id,status","run_id":"eq."+baseline,"order":"facility_id","limit":1000})
+    assert len(previous)==100 and len({r["facility_id"] for r in previous})==100
     selected=[]
-    for pref in ("東京都","神奈川県","埼玉県","千葉県"):
-        for kind,n in (("hospital",5),("clinic",20)):
-            rows=[]; offset=0
-            while True:
-                batch=api("facilities",{"select":"facility_id,website","prefecture":"eq."+pref,"facility_type":"eq."+kind,"website_url_valid":"eq.true","order":"facility_id","limit":500,"offset":offset})
-                rows.extend(batch)
-                if len(batch)<500: break
-                offset+=500
-            selected.extend(random.Random(20261204).sample(rows,n))
-    return selected
+    for i in range(0,len(previous),20):
+        ids=[r["facility_id"] for r in previous[i:i+20]]
+        rows=api("facilities",{"select":"facility_id,website","facility_id":"in.("+",".join('"'+x.replace('"','\\"')+'"' for x in ids)+")","limit":100})
+        selected.extend(rows)
+    assert {r["facility_id"] for r in selected}=={r["facility_id"] for r in previous}
+    return sorted(selected,key=lambda x:x["facility_id"])
 
 def main():
     from collections import Counter
@@ -209,7 +283,7 @@ def main():
     with open("pilot_review.csv","w",encoding="utf-8-sig",newline="") as f:
         w=csv.writer(f); w.writerow(["facility_id","input_url","status","candidate_urls","manual_truth","manual_notes"])
         for r in results: w.writerow([r["facility_id"],r["input_url"],r["status"]," | ".join(c["url"] for c in r["candidates"]),"",""])
-    summary={"facilities":len(results),"status_counts":dict(Counter(r["status"] for r in results)),"elapsed_seconds":elapsed,"mean_facility_seconds":round(sum(r["elapsed_ms"] for r in results)/100000,2),"precision_recall":"not measured; manual review required"}
+    summary={"facilities":len(results),"status_counts":dict(Counter(r["status"] for r in results)),"elapsed_seconds":elapsed,"mean_facility_seconds":round(sum(r["elapsed_ms"] for r in results)/100000,2),"baseline_run_id":"caf5304c-a4cd-5cd1-a12d-a58f0f57e5e1","engine_version":"0.2","precision_recall":"not measured; manual review required"}
     with open("pilot_summary.json","w",encoding="utf-8") as f: json.dump(summary,f,ensure_ascii=False,indent=2)
     print(json.dumps(summary,ensure_ascii=False),flush=True)
     run_id=str(uuid.uuid5(uuid.NAMESPACE_URL,"mediscope:"+os.environ.get("GITHUB_RUN_ID",str(uuid.uuid4()))+":"+os.environ.get("GITHUB_RUN_ATTEMPT","1")))
