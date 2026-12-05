@@ -1,0 +1,14 @@
+"use strict";
+const fs=require("node:fs"), vm=require("node:vm"), assert=require("node:assert/strict");
+const sandbox={window:{}};
+vm.runInNewContext(fs.readFileSync("web_trial/simple_map.js","utf8"),sandbox);
+const style=sandbox.window.MediscopeSimpleMap.style;
+assert.equal(style.version,8);
+assert.equal(style.sources.omt.url,"https://tiles.openfreemap.org/planet");
+assert.ok(style.sources.omt.attribution.includes("OpenStreetMap"));
+assert.ok(style.layers.some(l=>l["source-layer"]==="transportation"));
+assert.ok(style.layers.some(l=>l["source-layer"]==="water"));
+assert.ok(!style.layers.some(l=>l["source-layer"]==="poi"||l["source-layer"]==="building"||l["source-layer"]==="transportation_name"));
+assert.ok(style.layers.filter(l=>l.type==="symbol").every(l=>l["source-layer"]==="place"&&!l.layout["icon-image"]));
+assert.ok(!("sprite" in style));
+console.log("SIMPLE_BASEMAP_STYLE_PASS");
