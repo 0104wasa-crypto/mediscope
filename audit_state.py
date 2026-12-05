@@ -13,13 +13,31 @@ def fingerprint(item,body):
     data={"version":CACHE_VERSION,"item":item,"body":body}
     return hashlib.sha256(json.dumps(data,ensure_ascii=False,sort_keys=True,separators=(",",":")).encode()).hexdigest()
 
-def load_state(path):
+def load_state(path,required=False):
     p=Path(path)
-    if not p.exists(): return {"version":CACHE_VERSION,"entries":{},"usage":[]}
+    if not p.exists():
+        if required: raise FileNotFoundError("required checkpoint missing; refusing to reset quota")
+        return {"version":CACHE_VERSION,"entries":{},"usage":[]}
     obj=json.loads(p.read_text(encoding="utf-8"))
     if obj.get("version")!=CACHE_VERSION or not isinstance(obj.get("entries"),dict) or not isinstance(obj.get("usage"),list):
         raise ValueError("invalid cache version or schema")
+    for k,v in obj["entries"].items():
+        if not isinstance(k,str) or len(k)!=64 or not isinstance(v,dict) or not isinstance(v.get("time"),(int,float)) or not isinstance(v.get("result"),dict):
+            raise ValueError("invalid cache entry")
+    for v in obj["usage"]:
+        if not isinstance(v,dict) or not isinstance(v.get("time"),(int,float)) or not isinstance(v.get("charge"),int) or v["charge"]<=0:
+            raise ValueError("invalid quota entry")
     return obj
+
+def restore_state(directory,destination):
+    """Accept precisely one known artifact layout. Never silently initialize."""
+    root=Path(directory)
+    candidates=[p for p in (root/"audit_state.json",root/"checkpoint"/"audit_state.json") if p.is_file()]
+    if len(candidates)!=1:
+        raise ValueError("missing or ambiguous checkpoint in downloaded artifact")
+    state=load_state(candidates[0],required=True)
+    save_state(destination,state)
+    return state
 
 def save_state(path,state):
     p=Path(path); p.parent.mkdir(parents=True,exist_ok=True)
