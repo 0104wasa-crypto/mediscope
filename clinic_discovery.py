@@ -182,12 +182,30 @@ def denied_hosts(api):
     return denied
 def pending(api,limit,priority,prefecture):
     if not 1<=limit<=MAX_BATCH: raise ValueError("batch limit")
-    q={"select":"facility_id,input_url,priority,prefecture,facilities!inner(facility_id,facility_type,name,website,website_url_valid,address,prefecture)","status":"eq.pending","order":"priority,queue_order,prefecture,facility_id","limit":limit}
+    q={"select":"facility_id,input_url,priority,prefecture,queue_order,facilities!inner(facility_id,facility_type,name,website,website_url_valid,address,prefecture)","status":"eq.pending","order":"priority,queue_order,prefecture,facility_id","limit":limit}
     if priority: q["priority"]="eq."+str(priority)
     if prefecture!="all": q["prefecture"]="eq."+prefecture
     rows=api(TABLE,q)
     if len({r["facility_id"] for r in rows})!=len(rows) or any(r["facilities"]["facility_type"]!="clinic" for r in rows): raise RuntimeError("invalid queue")
     return rows
+def persist(api,q,r):
+    if q["facility_id"]!=r["facility_id"]: raise RuntimeError("facility mismatch")
+    # PostgREST upsert also validates the INSERT tuple's NOT NULL columns,
+    # even when a conflict will update an existing row.
+    payload=dict(r,**{k:q[k] for k in ("priority","prefecture","queue_order","input_url")})
+    api(TABLE,{"on_conflict":"facility_id"},[payload])
+
+def check_db_write(api):
+    # Exercise the exact production upsert on an existing pending row with
+    # identical values. Do not crawl, mark a facility checked, or change its data.
+    rows=api(TABLE,{"select":"*","status":"eq.pending","order":"facility_id","limit":1})
+    if not rows: raise RuntimeError("no pending row available for integration check")
+    before=rows[0]
+    persist(api,before,before)
+    after=api(TABLE,{"select":"*","facility_id":"eq."+before["facility_id"],"limit":1})
+    if after!=[before]: raise RuntimeError("DB round-trip modified queue state")
+    print("DB write/read round-trip PASS; queue unchanged; zero site requests",flush=True)
+
 def run(api,limit,priority,prefecture,minutes,batch_id,processor=process,clock=time.monotonic):
     if not 10<=minutes<=MAX_MINUTES: raise ValueError("minute limit")
     deadline=clock()+(minutes-5)*60
@@ -200,7 +218,7 @@ def run(api,limit,priority,prefecture,minutes,batch_id,processor=process,clock=t
         if r["facility_id"]!=q["facility_id"]: raise RuntimeError("facility mismatch")
         if clock()>=deadline and r["status"]!="blocked": break
         r["batch_id"]=batch_id
-        api(TABLE,{"on_conflict":"facility_id"},[r])
+        persist(api,q,r)
         saved.append(dict(r,name=q["facilities"]["name"],prefecture=q["prefecture"],priority=q["priority"]))
         print("Saved",q["facility_id"],r["status"],r["requests"],flush=True)
     return {"selected":len(selected),"saved":len(saved),"stop_reason":"batch_complete" if len(saved)==len(selected) else "time_budget"},saved
@@ -223,11 +241,17 @@ def report(api,folder="clinic_report",batch=None,saved=None):
     print(json.dumps(summary,ensure_ascii=False),flush=True)
     return summary
 def main():
-    p=argparse.ArgumentParser(); p.add_argument("--report-only",action="store_true"); p.add_argument("--limit",type=int,default=25); p.add_argument("--priority",type=int,choices=[0,1,2,3,4],default=1); p.add_argument("--prefecture",choices=["all","東京都","神奈川県","埼玉県","千葉県"],default="all"); p.add_argument("--minutes",type=int,default=30); a=p.parse_args()
+    p=argparse.ArgumentParser(); p.add_argument("--report-only",action="store_true"); p.add_argument("--check-db-write",action="store_true"); p.add_argument("--limit",type=int,default=25); p.add_argument("--priority",type=int,choices=[0,1,2,3,4],default=1); p.add_argument("--prefecture",choices=["all","東京都","神奈川県","埼玉県","千葉県"],default="all"); p.add_argument("--minutes",type=int,default=30); a=p.parse_args()
     discover.UA="MediscopePilot/0.8.5"
+    if a.check_db_write: check_db_write(discover.api); report(discover.api); return
     if a.report_only: report(discover.api); return
     if os.environ.get("ROLLOUT_FREE_CONFIRMED")!="yes": p.error("confirm remaining free allowance and zero paid overage")
     batch_id=os.environ.get("GITHUB_RUN_ID","manual")+":"+os.environ.get("GITHUB_RUN_ATTEMPT","1")
-    batch,saved=run(discover.api,a.limit,a.priority,a.prefecture,a.minutes,batch_id)
+    try:
+        batch,saved=run(discover.api,a.limit,a.priority,a.prefecture,a.minutes,batch_id)
+    except Exception:
+        # Preserve cumulative progress even when a later save fails.
+        report(discover.api)
+        raise
     report(discover.api,batch=batch,saved=saved)
 if __name__=="__main__": main()
