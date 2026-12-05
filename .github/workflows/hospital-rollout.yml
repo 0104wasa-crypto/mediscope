@@ -1,0 +1,60 @@
+name: Hospital rollout v0.8.1
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Report only or automatic rollout
+        type: choice
+        options: [report_only, rollout]
+        default: report_only
+      minutes:
+        description: Hard job timeout in minutes (reserve this much free allowance)
+        type: choice
+        options: ['30', '60', '120', '240', '300']
+        default: '240'
+      free_confirmed:
+        description: I checked remaining account free minutes and disabled paid overage
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: discovery-pilot
+  cancel-in-progress: false
+jobs:
+  rollout:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON(inputs.minutes) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Offline hospital tests
+        run: |
+          python3 -m py_compile hospital_rollout.py hospital_discovery.py discover.py
+          python3 -m unittest discover -s tests -p 'test_hospital*.py' -v
+      - name: Generate read-only report
+        if: inputs.mode == 'report_only'
+        env:
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python3 hospital_rollout.py --report-only
+      - name: Enforce free-plan confirmation
+        if: inputs.mode == 'rollout' && !inputs.free_confirmed
+        run: |
+          echo "Free allowance and disabled paid overage must be confirmed."
+          exit 1
+      - name: Run all pending hospital batches
+        if: inputs.mode == 'rollout' && inputs.free_confirmed
+        env:
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ROLLOUT_FREE_CONFIRMED: 'yes'
+          MINUTES: ${{ inputs.minutes }}
+        run: python3 hospital_rollout.py --minutes "$MINUTES"
+      - name: Upload latest cumulative report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hospital-rollout-report
+          path: hospital_report/
+          if-no-files-found: ignore
+          retention-days: 7
