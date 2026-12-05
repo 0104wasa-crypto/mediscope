@@ -78,10 +78,44 @@ def request_once(body,key):
         tokens=response.headers.get("x-ratelimit-remaining-tokens")
     return json.loads(obj["choices"][0]["message"]["content"]),remaining,tokens
 
+def safe_http_diagnostic(exc):
+    """Never store provider messages, request bodies, credentials or arbitrary headers."""
+    allowed_codes={"permissions_error","model_permission_blocked_org","model_permission_blocked_project","model_terms_required","model_not_found","model_decommissioned","invalid_api_key","authentication_error","rate_limit_exceeded","insufficient_quota","invalid_request_error","organization_restricted","project_restricted","forbidden","permission_denied"}
+    diagnostic={"http_status":exc.code,"provider_code":"unrecognized","provider_type":"unrecognized","category":"unknown"}
+    try:
+        raw=exc.read(16384)
+        obj=json.loads(raw)
+        err=obj.get("error",{}) if isinstance(obj,dict) else {}
+        if not isinstance(err,dict): err={}
+        for field in ("code","type"):
+            value=err.get(field)
+            if isinstance(value,str) and value in allowed_codes:
+                diagnostic["provider_"+field]=value
+        # Inspect message locally; only emit fixed categories, never raw text.
+        msg=err.get("message","")
+        msg=msg.lower() if isinstance(msg,str) else ""
+        codes={diagnostic["provider_code"],diagnostic["provider_type"]}
+        if "model_terms_required" in codes or "terms" in msg and ("accept" in msg or "agree" in msg):
+            diagnostic["category"]="model_terms_required"
+        elif "model_permission_blocked_org" in codes or "model_permission_blocked_project" in codes or "model" in msg and ("permission" in msg or "enable" in msg or "not allowed" in msg):
+            diagnostic["category"]="model_permission"
+        elif "invalid_api_key" in codes or exc.code==401:
+            diagnostic["category"]="authentication"
+        elif exc.code==429: diagnostic["category"]="rate_limit"
+        elif "country" in msg or "region" in msg: diagnostic["category"]="regional_restriction"
+        elif "organization" in msg or "project" in msg: diagnostic["category"]="organization_or_project"
+        elif exc.code==403: diagnostic["category"]="permission_denied_unspecified"
+        elif exc.code==400: diagnostic["category"]="invalid_request"
+    except Exception:
+        diagnostic["category"]="non_json_or_unreadable_error"
+    finally:
+        exc.close()
+    return diagnostic
+
 def run_audit(items,key,limit=MAX_CALLS,requester=request_once,sleeper=time.sleep):
     if not 1<=limit<=MAX_CALLS: raise ValueError("invalid call cap")
     if not key: raise ValueError("missing API key")
-    out=[]; used=0; calls=0; stop=None
+    out=[]; used=0; calls=0; stop=None; diagnostic=None
     for item in items:
         if calls>=limit: stop="call_cap"; break
         body=request_body(item)
@@ -97,6 +131,7 @@ def run_audit(items,key,limit=MAX_CALLS,requester=request_once,sleeper=time.slee
             answer=validate_audit(sent,raw)
         except HTTPError as exc:
             stop="http_"+str(exc.code)
+            diagnostic=safe_http_diagnostic(exc)
             out.append({"facility_id":item["facility_id"],"status":"unknown","reason":stop,"baseline_decision":item["baseline_decision"],"experimental_decision":item["baseline_decision"]})
             break # No retry, no alternate key/model/provider.
         except Exception as exc:
@@ -109,7 +144,7 @@ def run_audit(items,key,limit=MAX_CALLS,requester=request_once,sleeper=time.slee
                 stop="provider_remaining_low"; break
         except ValueError:
             stop="invalid_rate_header"; break
-    return {"model":MODEL,"calls":calls,"estimated_budget_used":used,"stop_reason":stop,"queue_size":len(items),"results":out}
+    return {"model":MODEL,"calls":calls,"estimated_budget_used":used,"stop_reason":stop,"queue_size":len(items),"diagnostic":diagnostic,"validated_count":sum(bool(x.get("requires_human_review")) for x in out),"results":out}
 
 def main():
     p=argparse.ArgumentParser()
@@ -125,6 +160,8 @@ def main():
     result=run_audit(items,key,a.limit)
     Path(a.output).write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
     print(json.dumps({k:v for k,v in result.items() if k!="results"},ensure_ascii=False))
+    if result["stop_reason"] and (result["stop_reason"].startswith("http_") or result["stop_reason"]=="request_or_parse_error"):
+        raise SystemExit(2)
 
 if __name__=="__main__":
     main()
