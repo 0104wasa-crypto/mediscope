@@ -20,6 +20,13 @@
    if(!Array.isArray(rows))throw new Error("invalid_chunk");
    return rows;
  }
+ function loginAlias(value){
+   const id=String(value||"").trim().toLowerCase();
+   if(!/^[a-z0-9][a-z0-9_-]{2,39}$/.test(id))throw new Error("invalid_id");
+   // Reserved, non-deliverable namespace; this is an internal Auth identifier,
+   // never a user's email address. Admin confirms accounts on creation.
+   return id+"@mediscope.invalid";
+ }
  function assertConfig(){
    if(config?.base!=="https://fwhzstchvkkjhqiyyfpj.supabase.co"||!config?.publishableKey?.startsWith("sb_publishable_"))throw new Error("invalid_config");
  }
@@ -65,11 +72,12 @@
    event.preventDefault();
    if(loading)return;
    loading=true;submit.disabled=true;
-   const email=$("loginEmail").value.trim(),password=$("loginPassword").value;
+   const id=$("loginId").value,password=$("loginPassword").value;
    $("loginPassword").value="";
    setMessage("認証中");
    try{
      assertConfig();
+     const email=loginAlias(id);
      const result=await readJSON(config.base+"/auth/v1/token?grant_type=password",{method:"POST",headers:{apikey:config.publishableKey,"Content-Type":"application/json"},body:JSON.stringify({email,password})});
      if(typeof result.access_token!=="string"||!result.access_token)throw new Error("login_failed");
      accessToken=result.access_token;
@@ -78,7 +86,7 @@
      openApp(data);
    }catch(e){
      await revoke();
-     const messages={not_invited:"このアカウントには閲覧権限がありません。",snapshot_not_ready:"検索データはまだ準備されていません。",browser_unsupported:"このブラウザは未対応です。最新のSafariまたはChromeをお試しください。",snapshot_changed:"データが更新されました。再度ログインしてください。"};
+     const messages={invalid_id:"IDは半角英数字で始まる3〜40文字の英数字・_・-を入力してください。",not_invited:"このアカウントには閲覧権限がありません。",snapshot_not_ready:"検索データはまだ準備されていません。",browser_unsupported:"このブラウザは未対応です。最新のSafariまたはChromeをお試しください。",snapshot_changed:"データが更新されました。再度ログインしてください。"};
      setMessage(messages[e.message]||"ログインまたは読み込みに失敗しました。入力内容・接続状況をご確認ください。");
    }finally{loading=false;submit.disabled=false}
  });
@@ -91,7 +99,7 @@
  // Drop the in-memory session and dataset on back-forward cache restoration.
  window.addEventListener("pageshow",e=>{if(e.persisted)location.reload()});
  if(new URLSearchParams(location.search).get("trialselftest")==="1"){
-   try{assertConfig();if(!document.body.classList.contains("locked")||$("data").textContent!=="{}"||document.querySelector('script[src="app.js"]'))throw Error("public data exposed");
+   try{assertConfig();if(loginAlias(" Trial_01 ")!=="trial_01@mediscope.invalid"||$("loginId").type!=="text"||$("loginEmail"))throw Error("ID login UI");for(const bad of ["a@b.example","ab","日本語","foo bar"]){let rejected=false;try{loginAlias(bad)}catch{rejected=true}if(!rejected)throw Error("invalid ID accepted")}if(!document.body.classList.contains("locked")||$("data").textContent!=="{}"||document.querySelector('script[src="app.js"]'))throw Error("public data exposed");
      const marker=document.createElement("div");marker.textContent="MEDISCOPE_TRIAL_SHELL_PASS";document.body.append(marker);
    }catch(e){const marker=document.createElement("div");marker.textContent="MEDISCOPE_TRIAL_SHELL_FAIL";document.body.append(marker)}
  }
