@@ -1,4 +1,4 @@
-name: Mediscope map preview v0.9
+name: Mediscope map preview v0.9.1
 on:
   push:
     branches: [main]
@@ -41,11 +41,18 @@ jobs:
             exit 1
           fi
           grep -q 'MEDISCOPE_BROWSER_TEST_PASS' /tmp/mediscope-test.html
-          echo "Real-data browser integration PASS"
+          echo "Real-data desktop browser integration PASS"
+          "$CHROME" --headless --no-sandbox --disable-dev-shm-usage --disable-gpu --no-first-run --disable-background-networking --window-size=390,844 --virtual-time-budget=20000 --dump-dom "file://$PWD/map_preview/index.html?selftest=1&mobile=1" > /tmp/mediscope-mobile.html 2>/tmp/mediscope-mobile.log
+          if grep -q 'MEDISCOPE_BROWSER_TEST_FAIL' /tmp/mediscope-mobile.html; then
+            python3 -c 'import re; s=open("/tmp/mediscope-mobile.html").read(); print(re.findall(r"MEDISCOPE_BROWSER_TEST_FAIL[^<]*",s))'
+            exit 1
+          fi
+          grep -q 'MEDISCOPE_BROWSER_TEST_PASS' /tmp/mediscope-mobile.html
+          echo "Real-data mobile-width browser integration PASS"
       - name: Upload private preview
         uses: actions/upload-artifact@v4
         with:
-          name: Mediscope-v0.9-private-map
+          name: Mediscope-v0.9.1-private-map
           path: map_preview/
           if-no-files-found: error
           retention-days: 7
