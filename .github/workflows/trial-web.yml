@@ -1,4 +1,4 @@
-name: Mediscope invited web trial v1.0
+name: Mediscope invited web trial v1.0.1
 on:
   push:
     branches: [main]
@@ -7,12 +7,13 @@ on:
       - 'trial_web.py'
       - 'web_trial/**'
       - 'tests/test_trial_web.py'
+      - 'trial_id_smoke.py'
   workflow_dispatch:
     inputs:
       mode:
         type: choice
-        options: [build_only, publish_snapshot]
-        default: publish_snapshot
+        options: [build_only, publish_snapshot, verify_id_login]
+        default: build_only
       free_confirmed:
         description: I checked remaining free minutes and disabled paid overage
         type: boolean
@@ -45,15 +46,22 @@ jobs:
           ! grep -q MEDISCOPE_TRIAL_SHELL_FAIL /tmp/mediscope-trial.html
           grep -q MEDISCOPE_TRIAL_SHELL_PASS /tmp/mediscope-trial.html
           echo "TRIAL_SHELL_BROWSER_PASS"
+      - name: Live ID login and invitation gate check
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'verify_id_login' && inputs.free_confirmed)
+        env:
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_PUBLISHABLE_KEY: sb_publishable_F9BirRTIgBrac3jQw4GMwg_b5NJNlzA
+        run: python3 trial_id_smoke.py
       - name: Upload only data-free static web files
         uses: actions/upload-artifact@v4
         with:
-          name: Mediscope-v1.0-web-shell
+          name: Mediscope-v1.0.1-ID-login-shell
           path: web_public/
           retention-days: 7
           if-no-files-found: error
       - name: Confirm remaining free allowance
-        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'publish_snapshot' && !inputs.free_confirmed
+        if: github.event_name == 'workflow_dispatch' && inputs.mode != 'build_only' && !inputs.free_confirmed
         run: exit 1
       - name: Publish private authenticated snapshot
         if: github.event_name == 'workflow_dispatch' && inputs.mode == 'publish_snapshot' && inputs.free_confirmed
