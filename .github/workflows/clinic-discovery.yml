@@ -47,8 +47,14 @@ jobs:
           python3 -m py_compile clinic_discovery.py
           python3 -m unittest discover -s tests -p 'test_clinic*.py' -v
           python3 -m unittest discover -s tests -p 'test_hospital*.py' -v
+      - name: DB write/read smoke test (unchanged row, no crawl)
+        if: github.event_name == 'push'
+        env:
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python3 clinic_discovery.py --check-db-write
       - name: Read-only queue report
-        if: github.event_name == 'push' || inputs.mode == 'report_only'
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'report_only'
         env:
           SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
