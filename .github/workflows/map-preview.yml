@@ -1,0 +1,49 @@
+name: Mediscope map preview v0.9
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/map-preview.yml'
+      - 'map_ui/**'
+      - 'map_export.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mediscope-map-preview
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Offline regression tests
+        run: |
+          python3 -m py_compile map_export.py
+          node --check map_ui/app.js
+          python3 -m unittest discover -s tests -v
+      - name: Build private full facility map
+        env:
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python3 map_export.py --output map_preview
+      - name: Browser integration test on actual 25997 facilities
+        run: |
+          set -e
+          CHROME="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          test -n "$CHROME"
+          "$CHROME" --headless --no-sandbox --disable-dev-shm-usage --disable-gpu --no-first-run --disable-background-networking --window-size=1440,900 --virtual-time-budget=20000 --dump-dom "file://$PWD/map_preview/index.html?selftest=1" > /tmp/mediscope-test.html 2>/tmp/mediscope-chrome.log
+          if grep -q 'MEDISCOPE_BROWSER_TEST_FAIL' /tmp/mediscope-test.html; then
+            python3 -c 'import re; s=open("/tmp/mediscope-test.html").read(); print(re.findall(r"MEDISCOPE_BROWSER_TEST_FAIL[^<]*",s))'
+            exit 1
+          fi
+          grep -q 'MEDISCOPE_BROWSER_TEST_PASS' /tmp/mediscope-test.html
+          echo "Real-data browser integration PASS"
+      - name: Upload private preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mediscope-v0.9-private-map
+          path: map_preview/
+          if-no-files-found: error
+          retention-days: 7
