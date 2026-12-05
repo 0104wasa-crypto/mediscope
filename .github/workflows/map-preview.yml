@@ -22,7 +22,9 @@ jobs:
         run: |
           python3 -m py_compile map_export.py
           node --check map_ui/app.js
-          python3 -m unittest discover -s tests -v
+          python3 -m unittest discover -s tests -p 'test_map*.py' -v
+          python3 -m unittest discover -s tests -p 'test_clinic*.py' -v
+          python3 -m unittest discover -s tests -p 'test_hospital*.py' -v
       - name: Build private full facility map
         env:
           SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
