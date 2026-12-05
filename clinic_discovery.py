@@ -2,6 +2,7 @@
 import argparse,csv,json,os,re,time
 from collections import Counter
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import urljoin,urldefrag,urlsplit
 import discover
 import hospital_live_review as live
@@ -45,8 +46,16 @@ def link_candidates(page,base):
     return sorted(by_url.values(),key=lambda x:(-x["score"],x["url"]))
 def page_record(url,page,facility_name,link,checked):
     # Existing strict classifier separates physician conditions from other roles.
-    p=live.classify(url,page,facility_name,checked)
-    lines=cached.source_lines(page.text)
+    # A menu/link label by itself is a lead, not evidence that this is a hiring page.
+    labels=sorted({norm(label) for _,label in page.links if hiring_label(label)},key=len,reverse=True)
+    lines=[]
+    for line in cached.source_lines(page.text):
+        rem=norm(line).replace(norm(facility_name),"").strip()
+        for label in labels:
+            if label: rem=rem.replace(label,"").strip()
+        if not rem and any(label in norm(line) for label in labels if label): continue
+        lines.append(line)
+    p=live.classify(url,SimpleNamespace(text="\n".join(lines),all_text=page.all_text),facility_name,checked)
     evidence=[]
     for line in lines:
         s=norm(line)
