@@ -51,7 +51,7 @@ jobs:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GROQ_FREE_PLAN_CONFIRMED: ${{ vars.GROQ_FREE_PLAN_CONFIRMED }}
           CALL_LIMIT: ${{ inputs.call_limit }}
-        run: python3 groq_audit.py --input saved/ai_review_queue.json --output ai_audit.json --limit "$CALL_LIMIT"
+        run: python3 groq_audit.py --input saved/ai_review_queue.json --output ai_audit.json --limit "$CALL_LIMIT" --check-models
       - name: Upload AI audit even on provider failure
         if: always()
         uses: actions/upload-artifact@v4
