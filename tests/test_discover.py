@@ -209,9 +209,10 @@ class DiscoveryTests(unittest.TestCase):
                 return httpx.Response(200,json={"object":"list","data":[{"id":"openai/gpt-oss-20b","object":"model","created":0,"owned_by":"OpenAI"}]})
             return httpx.Response(200,json={"id":"test","object":"chat.completion","created":0,"model":"openai/gpt-oss-20b","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"{\"status\":\"unknown\"}"}}]})
         real_client=httpx.Client
-        def mock_client(**kwargs):
-            return real_client(transport=httpx.MockTransport(handler),**kwargs)
-        with patch("httpx.Client",side_effect=mock_client):
+        class MockClient(real_client):
+            def __init__(self,**kwargs):
+                super().__init__(transport=httpx.MockTransport(handler),**kwargs)
+        with patch("httpx.Client",MockClient):
             self.assertIn("openai/gpt-oss-20b",list_models("fake"))
             result=request_once(request_body({"facility_name":"A病院","pages":[]}),"fake")
             self.assertEqual(result[0]["status"],"unknown")
