@@ -1,0 +1,64 @@
+name: Mediscope invited web trial v1.0
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/trial-web.yml'
+      - 'trial_web.py'
+      - 'web_trial/**'
+      - 'tests/test_trial_web.py'
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [build_only, publish_snapshot]
+        default: publish_snapshot
+      free_confirmed:
+        description: I checked remaining free minutes and disabled paid overage
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: mediscope-trial-web
+  cancel-in-progress: false
+jobs:
+  trial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Offline checks
+        run: |
+          python3 -m py_compile trial_web.py
+          node --check web_trial/trial_auth.js
+          node --check map_ui/app.js
+          python3 -m unittest discover -s tests -p 'test_trial*.py' -v
+          python3 -m unittest discover -s tests -p 'test_map*.py' -v
+      - name: Build data-free public login shell
+        run: python3 trial_web.py
+      - name: Browser test of locked shell (no user credentials or dataset)
+        run: |
+          set -e
+          CHROME="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          "$CHROME" --headless --no-sandbox --disable-dev-shm-usage --disable-gpu --no-first-run --disable-background-networking --window-size=390,844 --virtual-time-budget=5000 --dump-dom "file://$PWD/web_public/index.html?trialselftest=1" > /tmp/mediscope-trial.html 2>/tmp/mediscope-trial.log
+          ! grep -q MEDISCOPE_TRIAL_SHELL_FAIL /tmp/mediscope-trial.html
+          grep -q MEDISCOPE_TRIAL_SHELL_PASS /tmp/mediscope-trial.html
+          echo "TRIAL_SHELL_BROWSER_PASS"
+      - name: Upload only data-free static web files
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mediscope-v1.0-web-shell
+          path: web_public/
+          retention-days: 7
+          if-no-files-found: error
+      - name: Confirm remaining free allowance
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'publish_snapshot' && !inputs.free_confirmed
+        run: exit 1
+      - name: Publish private authenticated snapshot
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'publish_snapshot' && inputs.free_confirmed
+        env:
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ROLLOUT_FREE_CONFIRMED: 'yes'
+        run: python3 trial_web.py --publish
