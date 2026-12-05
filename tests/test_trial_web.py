@@ -21,6 +21,11 @@ class TrialTests(unittest.TestCase):
         self.assertNotIn('<script src="app.js">',h)
         self.assertNotIn("__MEDISCOPE_DATA__",h)
         self.assertIn("connect-src "+t.BASE,h)
+        self.assertIn("https://tiles.openfreemap.org",h)
+        self.assertIn("worker-src blob:",h)
+        self.assertIn('src="simple_map.js"',h)
+        self.assertIn('src="maplibre-gl.js"',h)
+        self.assertIn("1.2</span>",h)
     def test_publish_pointer_after_verified_parts(self):
         chunks={}; manifest=[]; events=[]
         def api(table,p,body=None):
