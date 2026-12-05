@@ -9,12 +9,12 @@ from urllib.error import HTTPError
 from html.parser import HTMLParser
 from threading import Lock
 
-UA = "MediscopePilot/0.5"
+UA = "MediscopePilot/0.6"
 RECRUIT = re.compile(r"採用|求人|募集|リクルート|recruit|career|employment", re.I)
 DOCTOR = re.compile(r"医師募集|医師採用|医師求人|医師.{0,20}(?:募集|採用|求人)|(?:募集|採用).{0,12}医師|doctor.{0,12}(?:recruit|job)", re.I)
 EXCLUDE = re.compile(r"歯科医師|研修医|初期研修|専攻医|医師事務|医師補助")
 DENY = re.compile(r"スクレイピング.{0,30}(?:禁止|お断り)|自動.{0,15}(?:取得|収集).{0,20}禁止|無断.{0,12}(?:転載|複製).{0,12}禁止")
-MAX_BYTES = 1500000
+MAX_BYTES = 5000000
 LOCK = Lock()
 HOST_LOCKS = {}
 LAST = {}
@@ -160,8 +160,9 @@ YEAR=re.compile(r"(?<!\d)(20\d{2})\s*(?:年(?:度)?|[./-]\d{1,2}[./-]\d{1,2})")
 FILLED=re.compile(r"医師(?:の募集|枠|について)?\s*(?:は|が|を)?\s*(?:充足|定員に達|募集休止|募集停止|募集終了|募集なし|募集しておりません|募集していません)|医師.{0,12}現在.{0,8}募集.{0,8}(?:なし|ありません|おりません)")
 ROLE=re.compile(r"(?:常勤|非常勤|当直|救急|勤務|専門|外来)?医師|救急医|産婦人科医|非常勤医|常勤医")
 JOB_CONTEXT=re.compile(r"募集職種|募集要項|募集科目|勤務場所|勤務地|採用日|応募資格|給与|勤務時間|雇用形態|随時受付|募集中|若干名|常勤|非常勤|当直|スポット")
-PATH_RECRUIT=re.compile(r"recruit|career|saiyo|saiyou|bosyu|bosh[uū]|kyujin|求人|採用|募集|rec[_-]|staff",re.I)
+PATH_RECRUIT=re.compile(r"recruit|career|saiyo|saiyou|bosyu|boshu|bosh[uū]|kyujin|求人|採用|募集|rec[_-]|ishijinjibu",re.I)
 from job_classifier import page_evidence, integrate, classify_doctor, physician_detail
+from hybrid_review import export_review_queue
 
 def doctor_evidence(text):
     kind,evidence=classify_doctor(text)
@@ -195,9 +196,22 @@ def links(page,url):
         if not (RECRUIT.search(label+" "+unquote(p.path)) or PATH_RECRUIT.search(unquote(p.path)) or (PATH_RECRUIT.search(unquote(url)) and (ROLE.search(label) or re.search(r"doctor|physician",p.path,re.I)))): continue
         score=4 if STRICT_DOCTOR.search(label) else 2 if RECRUIT.search(label) else 1
         if physician_detail(dest): score+=8
+        if re.search(r"医師人事|法人.*採用|グループ.*採用|医師採用サイト",label): score+=7
+        if re.search(r"看護師|看護部|介護|ボランティア",label) and not ROLE.search(label): score-=5
         if re.search(r"医師|doctor",label,re.I) and not EXCLUDE.search(label): score+=2
         out[dest]=max(score,out.get(dest,0))
     return sorted(out,key=lambda x:(-out[x],x))
+
+def approved_group_urls(f,home):
+    """Only pre-reviewed official links, never arbitrary job boards.
+    Registry is separate from evaluation labels; each entry has a source URL.
+    """
+    from pathlib import Path
+    path=Path("validation/official_group_links.csv")
+    if not path.exists(): return []
+    with path.open(encoding="utf-8-sig",newline="") as file:
+        rows=list(csv.DictReader(file))
+    return [normalize_url(row["recruitment_url"]) for row in rows if row["facility_id"]==f["facility_id"] and row["source_url"] and same_org(row["source_url"],home)]
 
 def rediscovery_leads(f):
     from urllib.parse import urlencode
@@ -222,7 +236,8 @@ def discover(f):
         result["resolved_url"]=url
         page=Page(html)
         if DENY.search(page.all_text): raise PermissionError("possible usage restriction")
-        queue=[url]+links(page,url)[:8]
+        approved=set(approved_group_urls(f,url))
+        queue=[url]+sorted(approved)+links(page,url)[:8]
         seen=set()
         while queue and len(seen)<12:
             queue.sort(key=lambda u: (u!=url,not physician_detail(u)))
@@ -232,10 +247,12 @@ def discover(f):
             if target==url: current=page; final=url
             else:
                 # External recruitment hosts and PDF links are recorded for manual review only.
-                if not same_org(target,url) or urlsplit(target).path.lower().endswith(".pdf"):
+                if (not same_org(target,url) and target not in approved) or urlsplit(target).path.lower().endswith(".pdf"):
                     result["candidates"].append(dict(url=target,evidence="",kind="manual_review")); continue
                 try:
                     final,body=get_page(target)
+                    if not same_org(final,url) and not any(same_org(final,a) for a in approved):
+                        result["candidates"].append(dict(url=final,evidence="",kind="manual_review")); continue
                     current=Page(body)
                     if DENY.search(current.all_text): raise PermissionError("possible usage restriction")
                 except Exception as e:
@@ -243,6 +260,8 @@ def discover(f):
             evidence=page_evidence(current.text,final)
             evidence.update(url=final,scope="group_or_facility_unverified" if urlsplit(final).hostname!=urlsplit(url).hostname else "facility_or_group_unverified")
             pages.append(evidence)
+            if evidence.get("review_context"):
+                result.setdefault("ai_context",[]).append(dict(url=final,text=evidence["review_context"],scope=evidence["scope"]))
             kind={"active":"doctor_candidate","review":"manual_review","closed":"historical_or_closed","historical":"historical_or_closed","excluded":"recruitment_candidate"}[evidence["page_decision"]]
             if evidence["signals"] or (target!=url and evidence["recruitment_page"] and not re.search(r"/(?:dr[_-]?staff|staff|profile|members?)(?:[./_-]|$)",urlsplit(final).path,re.I)):
                 result["candidates"].append(dict(url=final,kind=kind,evidence=evidence["signals"][0]["text"] if evidence["signals"] else "",scope=evidence["scope"],page_decision=evidence["page_decision"],signals=evidence["signals"],physician_closure=evidence["physician_closure"]))
@@ -316,12 +335,14 @@ def main():
     assert len(rows)==100 and len({r["facility_id"] for r in rows})==100
     with ThreadPoolExecutor(max_workers=8) as pool:
         results=list(pool.map(discover,rows))
+    export_review_queue(results,rows)
+    for r in results: r.pop("ai_context",None)
     elapsed=round(time.monotonic()-start,2)
     with open("pilot_results.json","w",encoding="utf-8") as f: json.dump(results,f,ensure_ascii=False,indent=2)
     with open("pilot_review.csv","w",encoding="utf-8-sig",newline="") as f:
         w=csv.writer(f); w.writerow(["facility_id","input_url","status","job_decision","decision_reason","review_type","candidate_urls","manual_truth","manual_notes"])
         for r in results: w.writerow([r["facility_id"],r["input_url"],r["status"],r["job_decision"],r["decision_reason"],r["review_type"]," | ".join(c["url"] for c in r["candidates"]),"",""])
-    summary={"facilities":len(results),"status_counts":dict(Counter(r["status"] for r in results)),"elapsed_seconds":elapsed,"mean_facility_seconds":round(sum(r["elapsed_ms"] for r in results)/100000,2),"baseline_run_id":"caf5304c-a4cd-5cd1-a12d-a58f0f57e5e1","engine_version":"0.5","cohort":os.environ.get("MEDISCOPE_COHORT","development"),"review_counts":dict(Counter(r["review_type"] for r in results if r["review_type"])),"job_decision_counts":dict(Counter(r["job_decision"] for r in results)),"precision_recall":"not measured; manual review required"}
+    summary={"facilities":len(results),"status_counts":dict(Counter(r["status"] for r in results)),"elapsed_seconds":elapsed,"mean_facility_seconds":round(sum(r["elapsed_ms"] for r in results)/100000,2),"baseline_run_id":"caf5304c-a4cd-5cd1-a12d-a58f0f57e5e1","engine_version":"0.6","cohort":os.environ.get("MEDISCOPE_COHORT","development"),"review_counts":dict(Counter(r["review_type"] for r in results if r["review_type"])),"job_decision_counts":dict(Counter(r["job_decision"] for r in results)),"precision_recall":"not measured; manual review required"}
     with open("pilot_summary.json","w",encoding="utf-8") as f: json.dump(summary,f,ensure_ascii=False,indent=2)
     print(json.dumps(summary,ensure_ascii=False),flush=True)
     run_id=str(uuid.uuid5(uuid.NAMESPACE_URL,"mediscope:"+os.environ.get("GITHUB_RUN_ID",str(uuid.uuid4()))+":"+os.environ.get("GITHUB_RUN_ATTEMPT","1")))
