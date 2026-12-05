@@ -70,6 +70,8 @@ class Fetcher:
                 elif status==200:
                     text=body.decode("utf-8-sig",errors="replace")
                     if re.search(r"<(?:html|!doctype|head|body)\b",text,re.I): raise Deferred("robots_unexpected_html")
+                    # The stdlib parser does not reliably handle fractional crawl delays.
+                    if re.search(r"(?im)^\s*crawl-delay\s*:\s*\d+\.\d+",text): self.stop_host(url,"robots_fractional_delay_manual")
                     parser=RobotFileParser(); parser.parse(text.splitlines())
                     delay=parser.crawl_delay(discover.UA)
                     rate=parser.request_rate(discover.UA)
@@ -203,7 +205,13 @@ def process(api,queue,source,prior,denied,deadline,fetcher=Fetcher):
     finally: result["requests"]=fetch.requests
 
 def seed_denied(api,sources):
-    denied={r["host"] for r in cached.read_all(api,DENIED,"facility_id:host,host") }
+    denied=set()
+    offset=0
+    while True:
+        part=api(DENIED,{"select":"host","order":"host","limit":100,"offset":offset})
+        denied.update(r["host"] for r in part)
+        if len(part)<100: break
+        offset+=100
     new={}
     for r in sources:
         if r["status"]=="blocked":
@@ -232,6 +240,8 @@ def run(api,phase,minutes,limit):
     for q in selected:
         if time.monotonic()>=deadline: break
         r=process(api,q,sm[q["facility_id"]],rm[q["facility_id"]],denied,deadline)
+        # Time interruption leaves the current item pending; persistent denials survive.
+        if time.monotonic()>=deadline and r["status"]!="unavailable": break
         api(TABLE,{"on_conflict":"facility_id"},[dict(r,priority=q["priority"],source_hash=q["source_hash"])])
         print("Saved",q["facility_id"],r["status"],r["requests"],flush=True)
 
