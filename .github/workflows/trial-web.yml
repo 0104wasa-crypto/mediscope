@@ -1,11 +1,12 @@
-name: Mediscope invited web trial v1.0.1
+name: Mediscope invited web trial v1.1
 on:
   push:
-    branches: [main]
+    branches: [main, codex/mediscope-v1-1]
     paths:
       - '.github/workflows/trial-web.yml'
       - 'trial_web.py'
       - 'web_trial/**'
+      - 'map_ui/**'
       - 'tests/test_trial_web.py'
       - 'trial_id_smoke.py'
   workflow_dispatch:
@@ -47,7 +48,7 @@ jobs:
           grep -q MEDISCOPE_TRIAL_SHELL_PASS /tmp/mediscope-trial.html
           echo "TRIAL_SHELL_BROWSER_PASS"
       - name: Live ID login and invitation gate check
-        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'verify_id_login' && inputs.free_confirmed)
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'verify_id_login' && inputs.free_confirmed)
         env:
           SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -56,7 +57,7 @@ jobs:
       - name: Upload only data-free static web files
         uses: actions/upload-artifact@v4
         with:
-          name: Mediscope-v1.0.1-ID-login-shell
+          name: Mediscope-v1.1-ID-login-shell
           path: web_public/
           retention-days: 7
           if-no-files-found: error

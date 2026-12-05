@@ -44,7 +44,7 @@ def publish(api):
 
 def shell(template):
     if template.count("__MEDISCOPE_DATA__")!=1: raise RuntimeError("unexpected map template")
-    template=template.replace("0.9.1</span>","1.0.1</span>").replace("非公開プレビュー","招待制トライアル")
+    template=template.replace("0.9.1</span>","1.1</span>").replace("非公開プレビュー","招待制トライアル")
     template=template.replace("connect-src 'none'","connect-src "+BASE)
     template=template.replace("<body>","<body class=\"locked\">")
     template=template.replace("</style>", """

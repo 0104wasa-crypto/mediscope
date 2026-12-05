@@ -212,9 +212,20 @@ function urlRow(s,label,url,info){const r=el("div",undefined,"linkrow");r.append
 function openDetail(f,pan){
  selectedId=f.facility_id;$("detailTitle").textContent=f.name;$("detailSub").textContent=types[f.facility_type]+"｜"+f.prefecture;
  const body=$("detailBody");body.replaceChildren();
- let s=section(body,"施設情報");s.append(labelState(state(f)));para(s,"住所",f.address);para(s,"電話",f.phone);para(s,"電話情報の出典日",f.phone_source_date);para(s,"施設データ基準日",f.source_snapshot);para(s,"最終探索日時（JST）",date(f.last_checked_at));para(s,"探索状態",discoveryLabels[f.discovery_status]||f.discovery_status);if(!validCoord(f))s.append(el("p","座標未取得のためマップには表示されません。","notice"));
- s=section(body,"診療科・診療機能");para(s,"標榜診療科",arr(f.specialty_labels).join("、"));para(s,"診療科品質",qualityLabels[f.quality_status]||f.quality_status);para(s,"診療科情報の出典日",f.specialty_source_date);para(s,"診療機能の関連記載",arr(f.function_candidate_keys).map(k=>functions[k]||k).join("、"));s.append(el("p","診療機能の実施有無は未確認。施設の診療科は求人の募集診療科とは別です。","notice"));if(f.unresolved_labels.length)para(s,"要確認の原文",f.unresolved_labels.join("／"));const raw=el("details");raw.append(el("summary","元の診療科記載"),el("p",f.raw_specialty_labels.join("／")||"なし","muted"));s.append(raw);
- s=section(body,"公式HP・採用情報");
+ const primary=section(body,"施設情報");
+ para(primary,"診療科（施設標榜）",arr(f.specialty_labels).join("、"));
+ para(primary,"探索状態",discoveryLabels[f.discovery_status]||f.discovery_status);
+ const phone=el("p");phone.append(el("strong","電話番号："));
+ if(f.phone){const number=String(f.phone);const tel=number.replace(/[^0-9+]/g,"");if(tel){const a=el("a",number);a.href="tel:"+tel;phone.append(a)}else phone.append(document.createTextNode(number))}else phone.append(document.createTextNode("未確認"));primary.append(phone);
+ const home=f.name_matched_homepage_url||f.hospital_homepage_candidate||f.website;
+ const homeLabel=f.name_matched_homepage_url?"公式HP候補（施設名照合済み）": "公式HP候補（未確認）";
+ const homeLine=el("p");homeLine.append(el("strong","公式HP："));homeLine.append(home?link(home,homeLabel):document.createTextNode("未確認"));primary.append(homeLine);
+ const recruitment=el("p");recruitment.append(el("strong","採用HP："));
+ if(f.links.length){f.links.forEach((r,i)=>{if(i)recruitment.append(document.createTextNode("／"));recruitment.append(link(r.url,linkLabels[r.link_status]||"採用関連候補"))})}else recruitment.append(document.createTextNode("未確認"));primary.append(recruitment);
+ const more=el("details");more.className="detail-more";more.append(el("summary","詳細・出典・探索情報"));body.append(more);
+ let s=section(more,"施設情報");s.append(labelState(state(f)));para(s,"住所",f.address);para(s,"電話",f.phone);para(s,"電話情報の出典日",f.phone_source_date);para(s,"施設データ基準日",f.source_snapshot);para(s,"最終探索日時（JST）",date(f.last_checked_at));para(s,"探索状態",discoveryLabels[f.discovery_status]||f.discovery_status);if(!validCoord(f))s.append(el("p","座標未取得のためマップには表示されません。","notice"));
+ s=section(more,"診療科・診療機能");para(s,"標榜診療科",arr(f.specialty_labels).join("、"));para(s,"診療科品質",qualityLabels[f.quality_status]||f.quality_status);para(s,"診療科情報の出典日",f.specialty_source_date);para(s,"診療機能の関連記載",arr(f.function_candidate_keys).map(k=>functions[k]||k).join("、"));s.append(el("p","診療機能の実施有無は未確認。施設の診療科は求人の募集診療科とは別です。","notice"));if(f.unresolved_labels.length)para(s,"要確認の原文",f.unresolved_labels.join("／"));const raw=el("details");raw.append(el("summary","元の診療科記載"),el("p",f.raw_specialty_labels.join("／")||"なし","muted"));s.append(raw);
+ s=section(more,"公式HP・採用情報");
  const homes=new Set();
  if(f.name_matched_homepage_url){urlRow(s,"公式HP候補（施設名照合済み）",f.name_matched_homepage_url,"自動照合・独立した確認なし");homes.add(f.name_matched_homepage_url)}
  for(const [u,l] of [[f.hospital_homepage_candidate,"病院HP候補（帰属未確認）"],[f.website,"マスタ登録HP（未検証）"]])if(u&&!homes.has(u)){urlRow(s,l,u,"URL候補");homes.add(u)}
@@ -222,10 +233,10 @@ function openDetail(f,pan){
  if(f.links.length){for(const r of f.links)urlRow(s,linkLabels[r.link_status]||"採用関連候補",r.url,"取得 "+date(r.observed_at)+" JST｜募集継続は公式ページで確認")}
  else s.append(el("p","採用ページは未特定です。求人がないという意味ではありません。","muted"));
  if(f.leads.length){const d=el("details");d.append(el("summary","未確認リンク・追加調査候補（"+nf(f.leads.length)+"件）"));for(const r of f.leads)urlRow(d,"未確認の調査候補",r.url,date(r.observed_at)+"｜"+r.reason);s.append(d)}
- s=section(body,"医師募集の記載");s.append(el("p","募集中の保証はありません。同じ求人の複数記載を含む可能性があります。空欄は未確認。紹介会社の利用可否も別途確認してください。","notice"));
+ s=section(more,"医師募集の記載");s.append(el("p","募集中の保証はありません。同じ求人の複数記載を含む可能性があります。空欄は未確認。紹介会社の利用可否も別途確認してください。","notice"));
  const js=f.jobs.slice().sort((a,b)=>Number(jobState(b)==="recent_positive_candidate")-Number(jobState(a)==="recent_positive_candidate"));
  if(!js.length)s.append(el("p","医師募集の根拠は未取得。","muted"));
- for(const j of js){const d=el("details");if(jobState(j)==="recent_positive_candidate")d.open=true;const matchLabel=lastFilter&&(lastFilter.employment||lastFilter.jobSpec||lastFilter.days.length||lastFilter.recentOnly)? "｜条件："+({match:"一致記載",unknown:"要確認",mismatch:"不一致"}[jobMatch(j,lastFilter)]):"";d.append(el("summary",(jobLabels[jobState(j)]||"要確認")+matchLabel+"｜"+(j.anchor||"医師募集")),el("p","取得 "+date(j.observed_at)+" JST","muted"),link(j.url,"出典ページを開く"));if(j.status_quote)d.append(el("p",j.status_quote,"quote"));for(const [k,label] of Object.entries(fieldLabels)){const vals=arr(j.fields?.[k]);if(!vals.length)continue;d.append(el("p",label));for(const v of vals){d.append(el("p",String(v.value||"")+"｜根拠："+String(v.quote||"未確認"),"quote"))}}for(const q of arr(j.agency_refusal_quotes))d.append(el("p","紹介会社に関する記載（原文確認）："+(typeof q==="string"?q:JSON.stringify(q)),"quote"));s.append(d)}
+ for(const j of js){const d=el("details");const matchLabel=lastFilter&&(lastFilter.employment||lastFilter.jobSpec||lastFilter.days.length||lastFilter.recentOnly)? "｜条件："+({match:"一致記載",unknown:"要確認",mismatch:"不一致"}[jobMatch(j,lastFilter)]):"";d.append(el("summary",(jobLabels[jobState(j)]||"要確認")+matchLabel+"｜"+(j.anchor||"医師募集")),el("p","取得 "+date(j.observed_at)+" JST","muted"),link(j.url,"出典ページを開く"));if(j.status_quote)d.append(el("p",j.status_quote,"quote"));for(const [k,label] of Object.entries(fieldLabels)){const vals=arr(j.fields?.[k]);if(!vals.length)continue;d.append(el("p",label));for(const v of vals){d.append(el("p",String(v.value||"")+"｜根拠："+String(v.quote||"未確認"),"quote"))}}for(const q of arr(j.agency_refusal_quotes))d.append(el("p","紹介会社に関する記載（原文確認）："+(typeof q==="string"?q:JSON.stringify(q)),"quote"));s.append(d)}
  $("detail").classList.add("open");$("detail").setAttribute("aria-hidden","false");$("detail").scrollTop=0;$("closeDetail").focus();
  if(pan&&map&&validCoord(f)&&(!mobile.matches||currentView==="map"))map.setView([f.latitude,f.longitude],Math.max(15,map.getZoom()));renderList();
 }
@@ -243,7 +254,7 @@ function setupMap(){
  if(typeof L==="undefined"){$("map").append(el("p","地図ライブラリを読み込めません。施設一覧は利用できます。","fallback"));$("fit").disabled=true;$("tiles").disabled=true;return}
  map=L.map("map",{preferCanvas:true,minZoom:6,maxZoom:18,zoomControl:true}).setView([35.70,139.72],9);
  layer=L.layerGroup().addTo(map);
- tiles=L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png",{minZoom:6,maxZoom:18,maxNativeZoom:18,noWrap:true,attribution:'<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener noreferrer">地理院タイル</a>'});
+ tiles=L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png",{minZoom:6,maxZoom:18,maxNativeZoom:18,noWrap:true,attribution:'<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener noreferrer">地理院タイル</a>'});
  if(tilesOn)tiles.addTo(map);
  $("tiles").textContent=tilesOn?"背景地図 OFF":"背景地図 ON";
  map.on("moveend zoomend",()=>{drawMap();if($("viewport").checked){pageNo=0;renderList()}});
