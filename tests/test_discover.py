@@ -272,4 +272,67 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(r["calls"],1)
         self.assertEqual(r["stop_reason"],"provider_remaining_low")
 
+
+    def test_resume_cache_and_changed_content(self):
+        from groq_audit import run_audit
+        from audit_state import load_state
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        item={"facility_id":"a","facility_name":"A病院","baseline_decision":"needs_review","pages":[{"url":"https://example.org/recruit","text":"医師募集"}]}
+        items=[item,dict(item,facility_id="b")]
+        calls=[]
+        def request(b,k):
+            calls.append(b)
+            return None,"100","100000"
+        with TemporaryDirectory() as d:
+            p=Path(d)/"state.json"
+            r=run_audit(items,"fake",1,request,lambda n:None,load_state(p),p,lambda:100000)
+            self.assertEqual(r["calls"],1)
+            r=run_audit(items,"fake",1,request,lambda n:None,load_state(p),p,lambda:100001)
+            self.assertEqual(r["cache_hits"],1)
+            self.assertEqual(r["calls"],1)
+            r=run_audit(items,"fake",1,request,lambda n:None,load_state(p),p,lambda:100002)
+            self.assertEqual(r["cache_hits"],2)
+            self.assertEqual(r["calls"],0)
+            changed=dict(item,pages=[{"url":"https://example.org/recruit","text":"医師募集終了"}])
+            r=run_audit([changed],"fake",1,request,lambda n:None,load_state(p),p,lambda:100003)
+            self.assertEqual(r["calls"],1)
+            self.assertEqual(r["cache_hits"],0)
+    def test_rolling_budget_and_expiry(self):
+        from audit_state import reserve,load_state,DAILY_BUDGET,prune,TTL
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        with TemporaryDirectory() as d:
+            p=Path(d)/"state.json"; state=load_state(p)
+            self.assertTrue(reserve(state,p,DAILY_BUDGET,100000))
+            self.assertFalse(reserve(state,p,1,100001))
+            self.assertTrue(reserve(state,p,1,186401))
+            state["entries"]["x"]={"time":100000,"result":{}}
+            prune(state,100000+TTL)
+            self.assertEqual(state["entries"],{})
+    def test_evidence_failure_categories(self):
+        from audit_state import evidence_failure
+        item={"pages":[{"url":"https://example.org/recruit","text":"非常勤医師を募集しています。"}]}
+        raw={"status":"active","attribution":"facility_confirmed","url":"https://example.org/recruit","quote":"非常勤医師を募集しています。"}
+        self.assertIsNone(evidence_failure(item,raw))
+        self.assertEqual(evidence_failure(item,dict(raw,url="https://example.org/other")),"url_not_in_input")
+        self.assertEqual(evidence_failure(item,dict(raw,quote="存在しない求人募集")),"quote_not_verbatim")
+    def test_full_cohort_comparison(self):
+        from audit_state import compare
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        baseline=[{"facility_id":"a","job_decision":"needs_review"},{"facility_id":"b","job_decision":"active_candidate"},{"facility_id":"c","job_decision":"excluded"}]
+        results=[{"facility_id":"a","baseline_decision":"needs_review","experimental_decision":"active_candidate"}]
+        self.assertEqual(compare(baseline,results)["accuracy_status"],"truth_not_provided")
+        with TemporaryDirectory() as d:
+            p=Path(d)/"truth.csv"
+            p.write_text("facility_id,doctor_job_status,facility_attribution\na,active,facility_confirmed\nb,no,not_applicable\nc,unknown,unknown\n",encoding="utf-8")
+            r=compare(baseline,results,p)
+            self.assertEqual(r["baseline_metrics"]["recall"],0)
+            self.assertEqual(r["hybrid_metrics"]["recall"],1)
+            self.assertEqual(r["hybrid_metrics"]["precision"],0.5)
+            self.assertEqual(r["excluded_labels"],1)
+            p.write_text("facility_id,doctor_job_status,facility_attribution\na,active,facility_confirmed\n",encoding="utf-8")
+            with self.assertRaises(ValueError): compare(baseline,results,p)
+
 if __name__=="__main__": unittest.main()
