@@ -5,6 +5,7 @@ import argparse, json, os, re, time
 from pathlib import Path
 from urllib.error import HTTPError
 from hybrid_review import validate_response
+from audit_state import fingerprint,load_state,save_state,prune,reserve,evidence_failure,compare
 from job_classifier import trainee_only, JOB_CLOSE, PATIENT, GENERAL_JOB, ROLE
 
 MODEL="openai/gpt-oss-20b"
@@ -135,18 +136,30 @@ def safe_http_diagnostic(exc):
         exc.close()
     return diagnostic
 
-def run_audit(items,key,limit=MAX_CALLS,requester=request_once,sleeper=time.sleep):
+def run_audit(items,key,limit=MAX_CALLS,requester=request_once,sleeper=time.sleep,state=None,state_path=None,clock=time.time):
     if not 1<=limit<=MAX_CALLS: raise ValueError("invalid call cap")
     if not key: raise ValueError("missing API key")
-    out=[]; used=0; calls=0; stop=None; diagnostic=None; json_failures=0
+    out=[]; used=0; calls=0; stop=None; diagnostic=None; json_failures=0; cache_hits=0; last_remaining=None
+    if state is not None: prune(state,clock())
+    pending=[]
     for item in items:
-        if calls>=limit: stop="call_cap"; break
         body=request_body(item)
+        fid=fingerprint(item,body)
+        cached=state["entries"].get(fid) if state is not None else None
+        if cached:
+            out.append({**cached["result"],"cache_hit":True})
+            cache_hits+=1
+        else:
+            pending.append((item,body,fid))
+    for item,body,fid in pending:
+        if calls>=limit: stop="call_cap"; break
         # UTF-8 bytes + output cap and overhead: intentionally conservative estimate.
         charge=len(json.dumps(body,ensure_ascii=False).encode())+MAX_OUTPUT+512
         if used+charge>MAX_BUDGET: stop="budget_cap"; break
         if not compact_item(item)["pages"]: continue
         if calls: sleeper(60)
+        if state is not None and not reserve(state,state_path,charge,clock()):
+            stop="rolling_daily_budget"; break
         used+=charge; calls+=1
         try:
             raw,remaining,tokens=requester(body,key)
@@ -156,12 +169,19 @@ def run_audit(items,key,limit=MAX_CALLS,requester=request_once,sleeper=time.slee
                 answer={"status":"unknown","reason":"invalid_json_response","force_review":True}
             else:
                 answer=validate_audit(sent,raw)
+                failure=evidence_failure(sent,raw)
+                if failure: answer["evidence_failure"]=failure
+                elif raw.get("attribution")=="facility_confirmed" and answer.get("attribution")=="unknown":
+                    answer["evidence_failure"]="facility_attribution_unproven"
         except HTTPError as exc:
             stop="http_"+str(exc.code)
             diagnostic=safe_http_diagnostic(exc)
             if exc.code==400 and diagnostic["category"]=="json_generation_failed":
                 json_failures+=1
                 out.append({"facility_id":item["facility_id"],"status":"unknown","reason":"json_generation_failed","baseline_decision":item["baseline_decision"],"experimental_decision":"needs_review","diagnostic":diagnostic})
+                if state is not None:
+                    state["entries"][fid]={"time":clock(),"result":out[-1]}
+                    save_state(state_path,state)
                 # Error responses have no reliable remaining-quota reading here.
                 # Wait a full minute before another request, without retrying the failed item.
                 stop=None; diagnostic=None
@@ -173,18 +193,25 @@ def run_audit(items,key,limit=MAX_CALLS,requester=request_once,sleeper=time.slee
             out.append({"facility_id":item["facility_id"],"status":"unknown","reason":stop,"baseline_decision":item["baseline_decision"],"experimental_decision":item["baseline_decision"]})
             break
         out.append({"facility_id":item["facility_id"],"baseline_decision":item["baseline_decision"],"experimental_decision":"needs_review" if answer.get("force_review") else infer_candidate(item["baseline_decision"],answer),**answer})
+        if state is not None:
+            state["entries"][fid]={"time":clock(),"result":out[-1]}
+            save_state(state_path,state)
         try:
+            last_remaining={"requests":int(remaining) if remaining is not None else None,"tokens":int(tokens) if tokens is not None else None}
             if (remaining is not None and int(remaining)<=1) or (tokens is not None and int(tokens)<6000):
                 stop="provider_remaining_low"; break
         except ValueError:
             stop="invalid_rate_header"; break
-    return {"model":MODEL,"calls":calls,"estimated_budget_used":used,"stop_reason":stop,"queue_size":len(items),"diagnostic":diagnostic,"json_failures":json_failures,"validated_count":sum(bool(x.get("requires_human_review")) for x in out),"results":out}
+    return {"model":MODEL,"calls":calls,"estimated_budget_used":used,"stop_reason":stop,"queue_size":len(items),"diagnostic":diagnostic,"json_failures":json_failures,"cache_hits":cache_hits,"remaining_unprocessed":len(items)-len(out),"provider_remaining":last_remaining,"validated_count":sum(bool(x.get("requires_human_review")) for x in out),"results":out}
 
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--input",default="ai_review_queue.json")
     p.add_argument("--output",default="ai_audit.json")
     p.add_argument("--limit",type=int,default=MAX_CALLS)
+    p.add_argument("--state",default=None,help="Persistent checkpoint/cache file")
+    p.add_argument("--baseline",default=None)
+    p.add_argument("--truth",default=None)
     p.add_argument("--check-models",action="store_true",help="One model-list request before inference; stop if unavailable")
     a=p.parse_args()
     if os.environ.get("GROQ_FREE_PLAN_CONFIRMED")!="yes":
@@ -211,7 +238,11 @@ def main():
             Path(a.output).write_text(json.dumps(result),encoding="utf-8")
             raise SystemExit(2)
         time.sleep(5)
-    result=run_audit(items,key,a.limit)
+    state=load_state(a.state) if a.state else None
+    result=run_audit(items,key,a.limit,state=state,state_path=a.state)
+    if a.baseline:
+        baseline=json.loads(Path(a.baseline).read_text(encoding="utf-8"))
+        result["comparison"]=compare(baseline,result["results"],a.truth)
     result["model_list_calls"]=int(a.check_models)
     Path(a.output).write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
     print(json.dumps({k:v for k,v in result.items() if k!="results"},ensure_ascii=False))
