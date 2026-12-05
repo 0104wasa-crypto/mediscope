@@ -9,6 +9,13 @@ on:
           - development
           - holdout
         default: development
+      ai_mode:
+        description: Groq Free audit (only after confirming account is Free)
+        type: choice
+        options:
+          - 'off'
+          - groq_free
+        default: 'off'
 permissions:
   contents: read
 concurrency:
@@ -22,7 +29,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Unit tests
         run: |
-          python3 -m py_compile discover.py job_classifier.py hybrid_review.py tests/test_discover.py
+          python3 -m py_compile discover.py job_classifier.py hybrid_review.py groq_audit.py tests/test_discover.py
           python3 -m unittest discover -s tests -v
       - name: Discover 100 facilities
         env:
@@ -30,6 +37,12 @@ jobs:
           SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: python3 discover.py
+      - name: Optional free AI audit
+        if: inputs.ai_mode == 'groq_free'
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GROQ_FREE_PLAN_CONFIRMED: ${{ vars.GROQ_FREE_PLAN_CONFIRMED }}
+        run: python3 groq_audit.py
       - name: Upload pilot report
         if: always()
         uses: actions/upload-artifact@v4
@@ -41,4 +54,5 @@ jobs:
             pilot_summary.json
             blind_review.csv
             ai_review_queue.json
+            ai_audit.json
           retention-days: 7
