@@ -218,4 +218,58 @@ class DiscoveryTests(unittest.TestCase):
             self.assertEqual(result[0]["status"],"unknown")
         self.assertEqual(paths,[("GET","api.groq.com","/openai/v1/models"),("POST","api.groq.com","/openai/v1/chat/completions")])
 
+
+    def test_ai_json_failure_continues(self):
+        from groq_audit import run_audit, request_body
+        from urllib.error import HTTPError
+        from io import BytesIO
+        import json
+        item={"facility_id":"a","facility_name":"A病院","baseline_decision":"active_candidate","pages":[{"url":"https://example.org/recruit","text":"A病院で非常勤医師を募集しています。"}]}
+        answer={"status":"active","attribution":"facility_confirmed","role":"general_physician","url":"https://example.org/recruit","quote":"非常勤医師を募集しています。","facility_quote":"A病院で非常勤医師を募集しています。"}
+        calls=[]; sleeps=[]
+        def request(b,k):
+            calls.append(b)
+            if len(calls)==1:
+                raise HTTPError("https://api.groq.com",400,"error",{},BytesIO(json.dumps({"error":{"code":"json_validate_failed","message":"SECRET_EXAMPLE"}}).encode()))
+            return answer,"100","100000"
+        result=run_audit([item,dict(item,facility_id="b")],"fake",20,request,sleeps.append)
+        self.assertEqual(result["calls"],2)
+        self.assertEqual(result["json_failures"],1)
+        self.assertEqual(result["validated_count"],1)
+        self.assertEqual(result["results"][0]["experimental_decision"],"needs_review")
+        self.assertEqual(result["results"][0]["baseline_decision"],"active_candidate")
+        self.assertEqual(result["results"][1]["experimental_decision"],"active_candidate")
+        self.assertNotIn("SECRET_EXAMPLE",json.dumps(result))
+        self.assertEqual(sleeps,[60])
+        self.assertEqual(request_body(item)["max_completion_tokens"],2048)
+    def test_ai_malformed_response_continues(self):
+        from groq_audit import run_audit
+        item={"facility_id":"a","facility_name":"A病院","baseline_decision":"active_candidate","pages":[{"url":"https://example.org/recruit","text":"医師募集"}]}
+        r=run_audit([item,dict(item,facility_id="b")],"fake",20,lambda b,k:(None,"100","100000"),lambda n:None)
+        self.assertEqual(r["calls"],2)
+        self.assertEqual(r["json_failures"],2)
+        self.assertTrue(all(x["experimental_decision"]=="needs_review" for x in r["results"]))
+    def test_ai_fatal_errors_stop(self):
+        from groq_audit import run_audit
+        from urllib.error import HTTPError
+        from io import BytesIO
+        import json
+        item={"facility_id":"a","facility_name":"A病院","baseline_decision":"needs_review","pages":[{"url":"https://example.org/recruit","text":"医師募集"}]}
+        for status in (400,401,403,429):
+            with self.subTest(status=status):
+                def reject(b,k):
+                    raise HTTPError("https://api.groq.com",status,"error",{},BytesIO(json.dumps({"error":{"code":"invalid_request_error"}}).encode()))
+                r=run_audit([item,item],"fake",20,reject,lambda n:None)
+                self.assertEqual(r["calls"],1)
+                self.assertEqual(r["stop_reason"],"http_"+str(status))
+    def test_ai_budget_and_low_quota(self):
+        from groq_audit import run_audit, MAX_BUDGET
+        item={"facility_id":"a","facility_name":"A病院","baseline_decision":"needs_review","pages":[{"url":"https://example.org/recruit","text":"医師募集"*240}]}
+        r=run_audit([dict(item,facility_id=str(i)) for i in range(20)],"fake",20,lambda b,k:(None,"100","100000"),lambda n:None)
+        self.assertLessEqual(r["estimated_budget_used"],MAX_BUDGET)
+        self.assertEqual(r["stop_reason"],"budget_cap")
+        r=run_audit([item,item],"fake",20,lambda b,k:(None,"1","100000"),lambda n:None)
+        self.assertEqual(r["calls"],1)
+        self.assertEqual(r["stop_reason"],"provider_remaining_low")
+
 if __name__=="__main__": unittest.main()
