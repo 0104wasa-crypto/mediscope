@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - '**.py'
+      - 'requirements-ai.txt'
       - '.github/workflows/preflight.yml'
   workflow_dispatch:
 permissions:
@@ -14,5 +15,7 @@ jobs:
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@v4
+      - name: Install official AI SDK
+        run: python3 -m pip install -r requirements-ai.txt
       - run: python3 -m py_compile discover.py job_classifier.py hybrid_review.py groq_audit.py tests/test_discover.py
       - run: python3 -m unittest discover -s tests -v
