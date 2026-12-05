@@ -85,8 +85,12 @@ def update(api,row,after,evidence,t):
     api(TABLE,{"on_conflict":"target_id"},[payload]); flush_events(api,payload)
 def fail(api,row,reason,t,denied=False):
     # Never replace positive evidence with a transport failure.
-    payload=dict(row,health="paused" if denied else "unavailable",last_error=reason[:200],last_checked_at=t.isoformat(),next_check_at=(t+timedelta(hours=24)).isoformat())
-    api(TABLE,{"on_conflict":"target_id"},[payload])
+    health="paused" if denied else "unavailable"
+    payload=dict(row,health=health,last_error=reason[:200],last_checked_at=t.isoformat(),next_check_at=(t+timedelta(hours=24)).isoformat())
+    # An access outage is a review event, not a closed job. Notify once per outage.
+    if row.get("health") not in ("paused","unavailable") and row.get("facility_id"):
+        payload["events"]=[{"event_id":digest([row["target_id"],"access",row.get("last_checked_at")]),"target_id":row["target_id"],"facility_id":row["facility_id"],"detected_at":t.isoformat(),"event_type":"needs_review","event":{"url":row["url"],"before":row["baseline"],"after":None,"reason":reason[:200],"verification":"access_failure_not_closure"}}]
+    api(TABLE,{"on_conflict":"target_id"},[payload]); flush_events(api,payload)
 def cycle(api,minutes,run_id,limit):
     if not reserve(api,run_id,minutes): print("Budget or duplicate run: no crawl"); return
     deadline=time.monotonic()+max(0,minutes-3)*60
@@ -94,7 +98,16 @@ def cycle(api,minutes,run_id,limit):
     for r in read(api,TABLE,"*",{"events":"neq.[]"}): flush_events(api,r)
     denied={r["host"] for r in read(api,live.DENIED,"host",order="host")}
     meta={r["facility_id"]:r["name"] for r in read(api,"facilities","facility_id,name",{"facility_type":"eq.hospital"},order="facility_id")}
-    rows=api(TABLE,{"select":"*","health":"neq.paused","next_check_at":"lte."+now().isoformat(),"order":"priority,next_check_at,target_id","limit":limit})
+    # Reserve some capacity for weaker candidates, preventing indefinite starvation.
+    # Interleave both tiers; due times are targets, not guaranteed SLAs.
+    common={"select":"*","health":"neq.paused","next_check_at":"lte."+now().isoformat(),"order":"next_check_at,target_id"}
+    high=api(TABLE,dict(common,priority="eq.1",limit=limit))
+    low=api(TABLE,dict(common,priority="eq.2",limit=limit))
+    rows=[]
+    while len(rows)<limit and (high or low):
+        for _ in range(3):
+            if high and len(rows)<limit: rows.append(high.pop(0))
+        if low and len(rows)<limit: rows.append(low.pop(0))
     for r in rows:
         if time.monotonic()>=deadline: break
         t=now()
