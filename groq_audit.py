@@ -11,7 +11,7 @@ MODEL="openai/gpt-oss-20b"
 ENDPOINT="https://api.groq.com/openai/v1/chat/completions"
 MAX_CALLS=20
 MAX_BUDGET=80000
-MAX_OUTPUT=512
+MAX_OUTPUT=2048
 MAX_INPUT_BYTES=5500
 
 def compact_item(item):
@@ -91,11 +91,15 @@ def request_once(body,key):
         obj=response.parse()
         remaining=response.headers.get("x-ratelimit-remaining-requests")
         tokens=response.headers.get("x-ratelimit-remaining-tokens")
-        return json.loads(obj.choices[0].message.content),remaining,tokens
+        try:
+            answer=json.loads(obj.choices[0].message.content)
+        except (ValueError,TypeError):
+            answer=None
+        return answer,remaining,tokens
 
 def safe_http_diagnostic(exc):
     """Never store provider messages, request bodies, credentials or arbitrary headers."""
-    allowed_codes={"permissions_error","model_permission_blocked_org","model_permission_blocked_project","model_terms_required","model_not_found","model_decommissioned","invalid_api_key","authentication_error","rate_limit_exceeded","insufficient_quota","invalid_request_error","organization_restricted","project_restricted","forbidden","permission_denied"}
+    allowed_codes={"permissions_error","model_permission_blocked_org","model_permission_blocked_project","model_terms_required","model_not_found","model_decommissioned","invalid_api_key","authentication_error","rate_limit_exceeded","insufficient_quota","invalid_request_error","organization_restricted","project_restricted","forbidden","permission_denied","json_validate_failed","json_validation_failed","failed_generation"}
     diagnostic={"http_status":exc.code,"provider_code":"unrecognized","provider_type":"unrecognized","category":"unknown"}
     try:
         raw=exc.read(16384)
@@ -120,7 +124,11 @@ def safe_http_diagnostic(exc):
         elif "country" in msg or "region" in msg: diagnostic["category"]="regional_restriction"
         elif "organization" in msg or "project" in msg: diagnostic["category"]="organization_or_project"
         elif exc.code==403: diagnostic["category"]="permission_denied_unspecified"
-        elif exc.code==400: diagnostic["category"]="invalid_request"
+        elif exc.code==400:
+            if codes.intersection({"json_validate_failed","json_validation_failed","failed_generation"}) or ("json" in msg and any(s in msg for s in ("failed to generate","failed to validate","could not generate","invalid json","json validation"))):
+                diagnostic["category"]="json_generation_failed"
+            else:
+                diagnostic["category"]="invalid_request"
     except Exception:
         diagnostic["category"]="non_json_or_unreadable_error"
     finally:
@@ -130,7 +138,7 @@ def safe_http_diagnostic(exc):
 def run_audit(items,key,limit=MAX_CALLS,requester=request_once,sleeper=time.sleep):
     if not 1<=limit<=MAX_CALLS: raise ValueError("invalid call cap")
     if not key: raise ValueError("missing API key")
-    out=[]; used=0; calls=0; stop=None; diagnostic=None
+    out=[]; used=0; calls=0; stop=None; diagnostic=None; json_failures=0
     for item in items:
         if calls>=limit: stop="call_cap"; break
         body=request_body(item)
@@ -138,28 +146,39 @@ def run_audit(items,key,limit=MAX_CALLS,requester=request_once,sleeper=time.slee
         charge=len(json.dumps(body,ensure_ascii=False).encode())+MAX_OUTPUT+512
         if used+charge>MAX_BUDGET: stop="budget_cap"; break
         if not compact_item(item)["pages"]: continue
-        if calls: sleeper(5)
+        if calls: sleeper(60)
         used+=charge; calls+=1
         try:
             raw,remaining,tokens=requester(body,key)
             sent=compact_item(item)
-            answer=validate_audit(sent,raw)
+            if raw is None:
+                json_failures+=1
+                answer={"status":"unknown","reason":"invalid_json_response","force_review":True}
+            else:
+                answer=validate_audit(sent,raw)
         except HTTPError as exc:
             stop="http_"+str(exc.code)
             diagnostic=safe_http_diagnostic(exc)
+            if exc.code==400 and diagnostic["category"]=="json_generation_failed":
+                json_failures+=1
+                out.append({"facility_id":item["facility_id"],"status":"unknown","reason":"json_generation_failed","baseline_decision":item["baseline_decision"],"experimental_decision":"needs_review","diagnostic":diagnostic})
+                # Error responses have no reliable remaining-quota reading here.
+                # Wait a full minute before another request, without retrying the failed item.
+                stop=None; diagnostic=None
+                continue
             out.append({"facility_id":item["facility_id"],"status":"unknown","reason":stop,"baseline_decision":item["baseline_decision"],"experimental_decision":item["baseline_decision"]})
             break # No retry, no alternate key/model/provider.
         except Exception as exc:
             stop="request_or_parse_error"
             out.append({"facility_id":item["facility_id"],"status":"unknown","reason":stop,"baseline_decision":item["baseline_decision"],"experimental_decision":item["baseline_decision"]})
             break
-        out.append({"facility_id":item["facility_id"],"baseline_decision":item["baseline_decision"],"experimental_decision":infer_candidate(item["baseline_decision"],answer),**answer})
+        out.append({"facility_id":item["facility_id"],"baseline_decision":item["baseline_decision"],"experimental_decision":"needs_review" if answer.get("force_review") else infer_candidate(item["baseline_decision"],answer),**answer})
         try:
             if (remaining is not None and int(remaining)<=1) or (tokens is not None and int(tokens)<6000):
                 stop="provider_remaining_low"; break
         except ValueError:
             stop="invalid_rate_header"; break
-    return {"model":MODEL,"calls":calls,"estimated_budget_used":used,"stop_reason":stop,"queue_size":len(items),"diagnostic":diagnostic,"validated_count":sum(bool(x.get("requires_human_review")) for x in out),"results":out}
+    return {"model":MODEL,"calls":calls,"estimated_budget_used":used,"stop_reason":stop,"queue_size":len(items),"diagnostic":diagnostic,"json_failures":json_failures,"validated_count":sum(bool(x.get("requires_human_review")) for x in out),"results":out}
 
 def main():
     p=argparse.ArgumentParser()
