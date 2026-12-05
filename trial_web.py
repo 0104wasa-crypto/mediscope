@@ -44,7 +44,7 @@ def publish(api):
 
 def shell(template):
     if template.count("__MEDISCOPE_DATA__")!=1: raise RuntimeError("unexpected map template")
-    template=template.replace("0.9.1</span>","1.0</span>").replace("非公開プレビュー","招待制トライアル")
+    template=template.replace("0.9.1</span>","1.0.1</span>").replace("非公開プレビュー","招待制トライアル")
     template=template.replace("connect-src 'none'","connect-src "+BASE)
     template=template.replace("<body>","<body class=\"locked\">")
     template=template.replace("</style>", """
@@ -55,7 +55,7 @@ def shell(template):
 #loginPanel button{width:100%;min-height:44px}#logout{margin-left:6px}
 @media(max-width:760px){#loginPanel{margin:8vh 16px}#loginPanel input{font-size:16px}}
 </style>""")
-    template=template.replace("<header>","""<section id="loginPanel" aria-label="招待制ログイン"><h1>Mediscope</h1><p class="muted">招待されたユーザー専用｜医療機関検索</p><form id="loginForm"><label for="loginEmail">メールアドレス</label><input id="loginEmail" type="email" autocomplete="username" required><label for="loginPassword">パスワード</label><input id="loginPassword" type="password" autocomplete="current-password" required><button id="loginSubmit" class="primary" type="submit">ログイン</button></form><p id="loginMessage" class="muted" role="status" aria-live="polite">アクセス権を付与されたアカウントが必要です。</p></section><header>""")
+    template=template.replace("<header>","""<section id="loginPanel" aria-label="招待制ログイン"><h1>Mediscope</h1><p class="muted">招待されたユーザー専用｜医療機関検索</p><form id="loginForm"><label for="loginId">ログインID</label><input id="loginId" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" minlength="3" maxlength="40" pattern="[A-Za-z0-9][A-Za-z0-9_\\-]{2,39}" placeholder="例：mediscope01" required><label for="loginPassword">パスワード</label><input id="loginPassword" type="password" autocomplete="current-password" required><button id="loginSubmit" class="primary" type="submit">ログイン</button></form><p id="loginMessage" class="muted" role="status" aria-live="polite">管理者が発行したIDとパスワードを入力してください。メールアドレスの登録・確認は不要です。</p></section><header>""")
     template=template.replace('<span id="snapshot" class="sub"></span>','<span id="snapshot" class="sub"></span> <button type="button" id="logout">ログアウト</button>')
     template=template.replace("__MEDISCOPE_DATA__","{}").replace('<script src="app.js"></script>','<script src="trial_config.js"></script><script src="trial_auth.js"></script>')
     return template
