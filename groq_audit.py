@@ -66,12 +66,23 @@ def request_body(item):
             "(exact excerpt on the same URL including the exact facility name if confirmed, otherwise empty).")
     return {"model":MODEL,"messages":[{"role":"system","content":prompt},{"role":"user","content":json.dumps(compact_item(item),ensure_ascii=False)}],"response_format":{"type":"json_object"},"temperature":0,"max_completion_tokens":MAX_OUTPUT,"reasoning_effort":"low"}
 
+def list_models(key):
+    import groq
+    import httpx
+    from io import BytesIO
+    with groq.Groq(api_key=key,base_url="https://api.groq.com",max_retries=0,timeout=35.0,http_client=httpx.Client(follow_redirects=False,timeout=35.0)) as client:
+        try:
+            data=client.models.list()
+        except groq.APIStatusError as exc:
+            raise HTTPError("https://api.groq.com/openai/v1/models",exc.status_code,"provider error",{},BytesIO(exc.response.content[:16384])) from None
+        return sorted({m.id for m in data.data if isinstance(m.id,str) and re.fullmatch(r"[A-Za-z0-9._/-]{1,100}",m.id)})
+
 def request_once(body,key):
     # Official SDK; lazy import keeps offline discovery independent of SDK.
     import groq
     import httpx
     from io import BytesIO
-    with groq.Groq(api_key=key,base_url="https://api.groq.com/openai/v1",max_retries=0,timeout=35.0,http_client=httpx.Client(follow_redirects=False,timeout=35.0)) as client:
+    with groq.Groq(api_key=key,base_url="https://api.groq.com",max_retries=0,timeout=35.0,http_client=httpx.Client(follow_redirects=False,timeout=35.0)) as client:
         try:
             response=client.chat.completions.with_raw_response.create(**body)
         except groq.APIStatusError as exc:
@@ -155,13 +166,34 @@ def main():
     p.add_argument("--input",default="ai_review_queue.json")
     p.add_argument("--output",default="ai_audit.json")
     p.add_argument("--limit",type=int,default=MAX_CALLS)
+    p.add_argument("--check-models",action="store_true",help="One model-list request before inference; stop if unavailable")
     a=p.parse_args()
     if os.environ.get("GROQ_FREE_PLAN_CONFIRMED")!="yes":
         p.error("Confirm a dedicated Groq Free organization (no paid upgrade) before enabling")
     key=os.environ.get("GROQ_API_KEY","")
     if not key: p.error("GROQ_API_KEY missing")
     items=json.loads(Path(a.input).read_text(encoding="utf-8"))
+    if a.check_models:
+        try:
+            available=list_models(key)
+        except HTTPError as exc:
+            result={"stage":"model_list","calls":0,"model_list_calls":1,"diagnostic":safe_http_diagnostic(exc),"results":[]}
+            Path(a.output).write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
+            print(json.dumps(result,ensure_ascii=False))
+            raise SystemExit(2)
+        except Exception:
+            result={"stage":"model_list","calls":0,"model_list_calls":1,"stop_reason":"connection_or_parse_error","results":[]}
+            Path(a.output).write_text(json.dumps(result),encoding="utf-8")
+            print(json.dumps(result))
+            raise SystemExit(2)
+        print(json.dumps({"stage":"model_list","available_models":available,"target_model_available":MODEL in available},ensure_ascii=False))
+        if MODEL not in available:
+            result={"stage":"model_list","calls":0,"model_list_calls":1,"stop_reason":"target_model_not_listed","results":[]}
+            Path(a.output).write_text(json.dumps(result),encoding="utf-8")
+            raise SystemExit(2)
+        time.sleep(5)
     result=run_audit(items,key,a.limit)
+    result["model_list_calls"]=int(a.check_models)
     Path(a.output).write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
     print(json.dumps({k:v for k,v in result.items() if k!="results"},ensure_ascii=False))
     if result["stop_reason"] and (result["stop_reason"].startswith("http_") or result["stop_reason"]=="request_or_parse_error"):
