@@ -27,6 +27,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - name: Install official AI SDK
+        if: inputs.ai_mode == 'groq_free'
+        run: python3 -m pip install -r requirements-ai.txt
       - name: Unit tests
         run: |
           python3 -m py_compile discover.py job_classifier.py hybrid_review.py groq_audit.py tests/test_discover.py
