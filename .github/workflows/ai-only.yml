@@ -24,6 +24,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - name: Install official AI SDK
+        run: python3 -m pip install -r requirements-ai.txt
       - name: Offline tests
         run: |
           python3 -m py_compile groq_audit.py hybrid_review.py job_classifier.py
