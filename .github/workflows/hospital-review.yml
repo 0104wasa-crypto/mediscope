@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Offline regression tests
+      - name: Offline regression tests including closure conflicts
         run: |
           python3 -m py_compile hospital_review.py
           python3 -m unittest discover -s tests -p 'test_hospital*.py' -v
