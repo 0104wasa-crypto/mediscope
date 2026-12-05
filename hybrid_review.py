@@ -7,11 +7,11 @@ def export_review_queue(results, facilities, path="ai_review_queue.json"):
     master={r["facility_id"]:r for r in facilities}
     queue=[]
     for r in results:
-        if r.get("job_decision")!="needs_review" or r.get("review_type") not in {"promising","conflict","insufficient_evidence"}:
+        if r.get("job_decision")!="active_candidate" and (r.get("job_decision")!="needs_review" or r.get("review_type") not in {"promising","conflict","insufficient_evidence"}):
             continue
         pages=[p for p in r.get("ai_context",[]) if p.get("text")][:4]
         if pages:
-            queue.append({"facility_id":r["facility_id"],"facility_name":master[r["facility_id"]]["name"],"reason":r["decision_reason"],"pages":pages})
+            queue.append({"facility_id":r["facility_id"],"facility_name":master[r["facility_id"]]["name"],"reason":r["decision_reason"],"baseline_decision":r["job_decision"],"pages":pages})
     Path(path).write_text(json.dumps(queue,ensure_ascii=False,indent=2),encoding="utf-8")
     return queue
 
