@@ -11,7 +11,7 @@ NOW=datetime(2026,12,5,tzinfo=timezone.utc)
 NAME="テストクリニック"
 def page(html): return discover.Page("<html><body>"+html+"</body></html>")
 def queue():
-    return {"facility_id":"clinic:1","input_url":ROOT,"priority":1,"prefecture":"東京都","facilities":{"facility_id":"clinic:1","facility_type":"clinic","name":NAME,"website":ROOT,"website_url_valid":True}}
+    return {"facility_id":"clinic:1","input_url":ROOT,"priority":1,"queue_order":1,"prefecture":"東京都","facilities":{"facility_id":"clinic:1","facility_type":"clinic","name":NAME,"website":ROOT,"website_url_valid":True}}
 class FakeFetcher:
     def __init__(self,docs): self.docs=docs; self.requests=0; self.visits=[]
     def page(self,u):
@@ -90,6 +90,7 @@ class ClinicTests(unittest.TestCase):
             summary,rows=c.run(api,25,1,"all",30,"batch",processor,lambda:0)
         self.assertEqual(summary["saved"],1)
         self.assertEqual(writes[0]["batch_id"],"batch")
+        self.assertEqual({k:writes[0][k] for k in ("priority","prefecture","queue_order","input_url")},{k:q[k] for k in ("priority","prefecture","queue_order","input_url")})
     def test_deadline_keeps_pending(self):
         q=queue(); writes=[]; ticks=iter([0,0,2000])
         def api(t,p,body=None):
@@ -100,3 +101,14 @@ class ClinicTests(unittest.TestCase):
             summary,rows=c.run(api,25,1,"all",30,"batch",processor,lambda:next(ticks))
         self.assertEqual(summary["saved"],0)
         self.assertEqual(writes,[])
+
+    def test_db_write_round_trip(self):
+        row={"facility_id":"clinic:1","priority":1,"queue_order":1,"prefecture":"東京都","input_url":ROOT,"status":"pending","checked_at":None}
+        writes=[]
+        def api(t,p,body=None):
+            if body:
+                self.assertEqual(body,[row])
+                writes.extend(body)
+            else: return [dict(row)]
+        c.check_db_write(api)
+        self.assertEqual(writes,[row])
