@@ -20,6 +20,11 @@ OTHER_ROLE=re.compile(r"看護師|看護助手|保育士|保育補助|医療事�
 JOB_CLOSE=re.compile(r"充足|定員に達|募集(?:を|は)?(?:終了|停止|休止|締め切|締切)|募集(?:は)?(?:なし|ありません|していません|しておりません)|(?:応募|採用|求人|募集)受付終了")
 JOB_STRONG=re.compile(r"募集中|募集しています|募集しております|募集します|随時募集|随時受付|募集職種\s*[:：| ]")
 DETAIL_FIELDS=re.compile(r"募集科目|応募資格|勤務場所|勤務地|給与|勤務時間|雇用形態|応募方法|採用人数|募集人数|勤務日|待遇|診療科|常勤|非常勤|当直|スポット")
+TRAINEE=re.compile(r"初期研修|臨床研修医|研修医|専攻医|後期研修|専門研修|研修プログラム|医師国家試験合格見込|マッチング")
+GENERAL_JOB=re.compile(r"(?:常勤|非常勤|当直|スポット|中途)医師|(?:医師|診察医|読影医)を募集|医師募集要項")
+def trainee_only(text,url=""):
+    return bool(TRAINEE.search(text) or re.search(r"intern|resident|residency|kenshu|senkoui",unquote(urlsplit(url).path),re.I)) and not GENERAL_JOB.search(text)
+
 def page_evidence(text,url="",today=None):
     year=(today or datetime.now(timezone.utc)).year
     path=unquote(urlsplit(url).path)
@@ -31,6 +36,9 @@ def page_evidence(text,url="",today=None):
     role_section=None
     role_age=99
     for i,line in enumerate(clean):
+        if TRAINEE.search(lines[i]) and not GENERAL_JOB.search(lines[i]):
+            role_section="other"; role_age=0
+            continue
         # Mixed-role navigation or concatenated cards are never proof of a physician opening.
         doctor=bool(ROLE.search(line))
         other=bool(OTHER_ROLE.search(line))
@@ -73,6 +81,8 @@ def page_evidence(text,url="",today=None):
             hits.append(("active",line))
         elif explicit or (recruit_path and doctor):
             hits.append(("review",line))
+    if trainee_only(text,url):
+        hits=[(k,v) for k,v in hits if k not in {"active","review"}]
     kinds={k for k,_ in hits}
     if "closed" in kinds:
         kind="review" if "active" in kinds else "closed"
