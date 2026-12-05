@@ -9,7 +9,7 @@ from urllib.error import HTTPError
 from html.parser import HTMLParser
 from threading import Lock
 
-UA = "MediscopePilot/0.6"
+UA = "MediscopePilot/0.7"
 RECRUIT = re.compile(r"採用|求人|募集|リクルート|recruit|career|employment", re.I)
 DOCTOR = re.compile(r"医師募集|医師採用|医師求人|医師.{0,20}(?:募集|採用|求人)|(?:募集|採用).{0,12}医師|doctor.{0,12}(?:recruit|job)", re.I)
 EXCLUDE = re.compile(r"歯科医師|研修医|初期研修|専攻医|医師事務|医師補助")
@@ -342,7 +342,7 @@ def main():
     with open("pilot_review.csv","w",encoding="utf-8-sig",newline="") as f:
         w=csv.writer(f); w.writerow(["facility_id","input_url","status","job_decision","decision_reason","review_type","candidate_urls","manual_truth","manual_notes"])
         for r in results: w.writerow([r["facility_id"],r["input_url"],r["status"],r["job_decision"],r["decision_reason"],r["review_type"]," | ".join(c["url"] for c in r["candidates"]),"",""])
-    summary={"facilities":len(results),"status_counts":dict(Counter(r["status"] for r in results)),"elapsed_seconds":elapsed,"mean_facility_seconds":round(sum(r["elapsed_ms"] for r in results)/100000,2),"baseline_run_id":"caf5304c-a4cd-5cd1-a12d-a58f0f57e5e1","engine_version":"0.6","cohort":os.environ.get("MEDISCOPE_COHORT","development"),"review_counts":dict(Counter(r["review_type"] for r in results if r["review_type"])),"job_decision_counts":dict(Counter(r["job_decision"] for r in results)),"precision_recall":"not measured; manual review required"}
+    summary={"facilities":len(results),"status_counts":dict(Counter(r["status"] for r in results)),"elapsed_seconds":elapsed,"mean_facility_seconds":round(sum(r["elapsed_ms"] for r in results)/100000,2),"baseline_run_id":"caf5304c-a4cd-5cd1-a12d-a58f0f57e5e1","engine_version":"0.7","cohort":os.environ.get("MEDISCOPE_COHORT","development"),"review_counts":dict(Counter(r["review_type"] for r in results if r["review_type"])),"job_decision_counts":dict(Counter(r["job_decision"] for r in results)),"precision_recall":"not measured; manual review required"}
     with open("pilot_summary.json","w",encoding="utf-8") as f: json.dump(summary,f,ensure_ascii=False,indent=2)
     print(json.dumps(summary,ensure_ascii=False),flush=True)
     run_id=str(uuid.uuid5(uuid.NAMESPACE_URL,"mediscope:"+os.environ.get("GITHUB_RUN_ID",str(uuid.uuid4()))+":"+os.environ.get("GITHUB_RUN_ATTEMPT","1")))
