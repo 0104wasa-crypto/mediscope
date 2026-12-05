@@ -169,4 +169,32 @@ class DiscoveryTests(unittest.TestCase):
         e=HTTPError("https://api.groq.com",403,"Forbidden",{},BytesIO(b"<html>secret</html>"))
         self.assertEqual(safe_http_diagnostic(e)["category"],"non_json_or_unreadable_error")
 
+
+    def test_official_sdk_transport(self):
+        import json
+        from unittest.mock import patch, MagicMock
+        from groq_audit import request_once
+        raw=MagicMock()
+        raw.headers={"x-ratelimit-remaining-requests":"50","x-ratelimit-remaining-tokens":"20000"}
+        raw.parse.return_value.choices[0].message.content='{"status":"unknown"}'
+        with patch("groq.Groq") as factory:
+            factory.return_value.__enter__.return_value.chat.completions.with_raw_response.create.return_value=raw
+            result=request_once({"model":"openai/gpt-oss-20b","messages":[]},"fake-key")
+            self.assertEqual(result,({"status":"unknown"},"50","20000"))
+            self.assertEqual(factory.call_args.kwargs["max_retries"],0)
+            self.assertEqual(factory.call_args.kwargs["base_url"],"https://api.groq.com/openai/v1")
+    def test_official_sdk_403_safe(self):
+        import httpx, groq, json
+        from unittest.mock import patch
+        from urllib.error import HTTPError
+        from groq_audit import request_once, safe_http_diagnostic
+        response=httpx.Response(403,request=httpx.Request("POST","https://api.groq.com/openai/v1/chat/completions"),json={"error":{"code":"model_permission_blocked_project","message":"SECRET_EXAMPLE"}})
+        with patch("groq.Groq") as factory:
+            factory.return_value.__enter__.return_value.chat.completions.with_raw_response.create.side_effect=groq.PermissionDeniedError("SECRET_EXAMPLE",response=response,body=None)
+            with self.assertRaises(HTTPError) as caught:
+                request_once({"model":"openai/gpt-oss-20b","messages":[]},"fake-key")
+            d=safe_http_diagnostic(caught.exception)
+            self.assertEqual(d["category"],"model_permission")
+            self.assertNotIn("SECRET_EXAMPLE",json.dumps(d))
+
 if __name__=="__main__": unittest.main()
