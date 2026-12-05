@@ -1,7 +1,7 @@
-name: Mediscope invited web trial v1.1
+name: Mediscope invited web trial v1.2
 on:
   push:
-    branches: [main, codex/mediscope-v1-1]
+    branches: [main, codex/mediscope-v1-1, mediscope/v1.2-simple-map]
     paths:
       - '.github/workflows/trial-web.yml'
       - 'trial_web.py'
@@ -9,6 +9,7 @@ on:
       - 'map_ui/**'
       - 'tests/test_trial_web.py'
       - 'trial_id_smoke.py'
+      - 'tests/test_simple_map.js'
   workflow_dispatch:
     inputs:
       mode:
@@ -35,6 +36,8 @@ jobs:
           python3 -m py_compile trial_web.py
           node --check web_trial/trial_auth.js
           node --check map_ui/app.js
+          node --check web_trial/simple_map.js
+          node tests/test_simple_map.js
           python3 -m unittest discover -s tests -p 'test_trial*.py' -v
           python3 -m unittest discover -s tests -p 'test_map*.py' -v
       - name: Build data-free public login shell
