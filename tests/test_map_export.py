@@ -17,3 +17,9 @@ class MapExportTests(unittest.TestCase):
             calls.append(p["offset"]);return [{"i":i} for i in range(p["offset"],min(5,p["offset"]+p["limit"]))]
         self.assertEqual([x["i"] for x in m.read_all(api,"x","i","i",2)],list(range(5)))
         self.assertEqual(calls,[0,2,4])
+
+    def test_exact_job_labels(self):
+        row={"fields":{"employment":[{"value":"非常勤","quote":"非常勤医師"},{"value":"常勤","quote":""}],"specialty":[{"value":"内科","quote":"内科募集"},{"value":"皮膚科医師（形成外科医可能）","quote":"募集"}],"weekday":[{"value":"月曜日、木曜","quote":"勤務曜日：月曜日、木曜"},{"value":"週4日","quote":"週4日"}]}}
+        self.assertEqual(m.exact_job_labels(row,{"内科","皮膚科"})["employment_labels"],["非常勤"])
+        self.assertEqual(row["job_specialty_labels"],["内科"])
+        self.assertEqual(set(row["weekday_labels"]),{"月曜","木曜"})
