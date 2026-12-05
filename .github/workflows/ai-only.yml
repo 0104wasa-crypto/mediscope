@@ -59,7 +59,11 @@ jobs:
           name: ai-only-report
           run-id: ${{ inputs.resume_run_id }}
           github-token: ${{ github.token }}
-          path: checkpoint
+          path: restored
+      - name: Verify and restore checkpoint before API use
+        if: inputs.resume_run_id != '0'
+        run: |
+          python3 -c 'from audit_state import restore_state; s=restore_state("restored","checkpoint/audit_state.json"); print("Restored entries:",len(s["entries"]),"usage records:",len(s["usage"]),"estimated tokens:",sum(x["charge"] for x in s["usage"]))'
       - name: Run free AI audit without crawling
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
