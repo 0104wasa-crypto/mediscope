@@ -202,7 +202,7 @@ def run_audit(items,key,limit=MAX_CALLS,requester=request_once,sleeper=time.slee
                 stop="provider_remaining_low"; break
         except ValueError:
             stop="invalid_rate_header"; break
-    return {"model":MODEL,"calls":calls,"estimated_budget_used":used,"stop_reason":stop,"queue_size":len(items),"diagnostic":diagnostic,"json_failures":json_failures,"cache_hits":cache_hits,"remaining_unprocessed":len(items)-len(out),"provider_remaining":last_remaining,"validated_count":sum(bool(x.get("requires_human_review")) for x in out),"results":out}
+    return {"model":MODEL,"calls":calls,"estimated_budget_used":used,"stop_reason":stop,"queue_size":len(items),"diagnostic":diagnostic,"json_failures":json_failures,"cache_hits":cache_hits,"remaining_unprocessed":len(items)-len(out)+int(bool(stop and (stop.startswith("http_") or stop=="request_or_parse_error"))),"provider_remaining":last_remaining,"validated_count":sum(bool(x.get("requires_human_review")) for x in out),"results":out}
 
 def main():
     p=argparse.ArgumentParser()
@@ -219,6 +219,8 @@ def main():
     key=os.environ.get("GROQ_API_KEY","")
     if not key: p.error("GROQ_API_KEY missing")
     items=json.loads(Path(a.input).read_text(encoding="utf-8"))
+    state=load_state(a.state) if a.state else None
+    if state is not None: save_state(a.state,state)
     if a.check_models:
         try:
             available=list_models(key)
@@ -238,8 +240,11 @@ def main():
             Path(a.output).write_text(json.dumps(result),encoding="utf-8")
             raise SystemExit(2)
         time.sleep(5)
-    state=load_state(a.state) if a.state else None
     result=run_audit(items,key,a.limit,state=state,state_path=a.state)
+    if state is not None:
+        prune(state,time.time())
+        result["rolling_usage"]={"calls":len(state["usage"]),"estimated_tokens":sum(v["charge"] for v in state["usage"])}
+        save_state(a.state,state)
     if a.baseline:
         baseline=json.loads(Path(a.baseline).read_text(encoding="utf-8"))
         result["comparison"]=compare(baseline,result["results"],a.truth)
