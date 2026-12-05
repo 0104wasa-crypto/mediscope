@@ -1,0 +1,63 @@
+name: Clinic full rollout v0.8.5.1
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/clinic-rollout.yml'
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [rollout, report_only]
+        default: rollout
+      minutes:
+        description: Maximum single-run allowance; confirm account free minutes
+        type: choice
+        options: ['60', '120', '240', '300']
+        default: '300'
+      free_confirmed:
+        description: I checked remaining free minutes and disabled paid overage
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: discovery-pilot
+  cancel-in-progress: false
+jobs:
+  rollout:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event_name == 'push' && 10 || fromJSON(inputs.minutes || '300') }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Offline regression tests
+        run: |
+          python3 -m py_compile clinic_rollout.py clinic_discovery.py
+          python3 -m unittest discover -s tests -p 'test_clinic*.py' -v
+          python3 -m unittest discover -s tests -p 'test_hospital*.py' -v
+      - name: Production DB and queue check (no site access)
+        if: github.event_name == 'push' || inputs.mode == 'report_only'
+        env:
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          python3 clinic_discovery.py --check-db-write
+          python3 clinic_rollout.py --report-only
+      - name: Require free allowance confirmation
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'rollout' && !inputs.free_confirmed
+        run: exit 1
+      - name: Process all remaining URL candidates
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'rollout' && inputs.free_confirmed
+        env:
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ROLLOUT_FREE_CONFIRMED: 'yes'
+          MINUTES: ${{ inputs.minutes }}
+        run: python3 clinic_rollout.py --minutes "$MINUTES" --workers 8
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: clinic-full-rollout-report
+          path: clinic_report/
+          if-no-files-found: error
+          retention-days: 7
