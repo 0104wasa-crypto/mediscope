@@ -124,7 +124,7 @@ def review(row):
         closure=unique(x for p in parts for x in p["closure_quotes"])
         historical=unique(x for p in parts for x in p["historical_quotes"])
         old=bool(closure or historical or any(c.get("physician_closure") for c in cs))
-        if old: status="needs_review" if "active_candidate" in statuses else "historical_or_closed" if closure or historical else "needs_review"
+        if old: status="needs_review" if any(b["status"]=="active_candidate" for b in blocks) else "historical_or_closed" if closure or historical else "needs_review"
         elif "active_candidate" in statuses: status="active_candidate"
         elif "needs_review" in statuses: status="needs_review"
         else: status="no_evidence"
@@ -187,6 +187,13 @@ def report(api,folder="hospital_review_report"):
                 for b in p["blocks"]:
                     fields=b["fields"]
                     v.writerow([safe_cell(x) for x in (r["facility_id"],facility["name"],facility["prefecture"],facility["address"],facility.get("phone"),p["url"],r["status"],p["status"],b["status"],b["anchor"],b["status_quote"],*(" / ".join(x["value"] for x in fields[k]) for k in FIELDS),json.dumps(fields,ensure_ascii=False)," / ".join(p["agency_refusal_quotes"]),r["source_checked_at"],"cached_unverified")])
+    with (folder/"page_review.csv").open("w",encoding="utf-8-sig",newline="") as f:
+        w=csv.writer(f)
+        w.writerow(["facility_id","name","prefecture","page_url","page_status","scope","closure_quotes","historical_quotes","agency_refusal_quotes","source_checked_at"])
+        for r in rows:
+            m=meta[r["facility_id"]]["facilities"]
+            for p in r["pages"]:
+                w.writerow([safe_cell(x) for x in (r["facility_id"],m["name"],m["prefecture"],p["url"],p["status"],p["scope"]," / ".join(p["closure_quotes"])," / ".join(p["historical_quotes"])," / ".join(p["agency_refusal_quotes"]),r["source_checked_at"])])
     result={"version":VERSION,"total":len(rows),"status_counts":dict(counts),"prefecture_counts":pref,"transition":transition,"live_site_requests":0,"ai_calls":0}
     (folder/"summary.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
     print(json.dumps(result,ensure_ascii=False),flush=True)
