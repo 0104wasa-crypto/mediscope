@@ -84,7 +84,7 @@ def collect(api):
         byid[fid]["leads"].append(r); leads+=1
     coords=sum(bool(f["coordinate_valid"]) and isinstance(f["latitude"],(int,float)) and isinstance(f["longitude"],(int,float)) and -90<=f["latitude"]<=90 and -180<=f["longitude"]<=180 for f in facilities)
     if coords!=25330: raise RuntimeError("coordinate coverage mismatch")
-    meta=dict(version="0.9",generated_at=datetime.now(timezone.utc).isoformat(),facilities=len(facilities),coordinates=coords,links=links,job_blocks=jobs,manual_leads=leads,unsafe_urls_excluded=unsafe)
+    meta=dict(version="0.9.1",generated_at=datetime.now(timezone.utc).isoformat(),facilities=len(facilities),coordinates=coords,links=links,job_blocks=jobs,manual_leads=leads,unsafe_urls_excluded=unsafe)
     return dict(meta=meta,facilities=facilities)
 
 def json_script(value):
@@ -108,7 +108,7 @@ def build(api,out):
     (out/"index.html").write_text(template.replace("__MEDISCOPE_DATA__",json_script(data)),encoding="utf-8")
     shutil.copyfile(ROOT/"map_ui/app.js",out/"app.js")
     (out/"summary.json").write_text(json.dumps(data["meta"],ensure_ascii=False,indent=2),encoding="utf-8")
-    (out/"README.txt").write_text("Mediscope v0.9 private snapshot\nZIPを展開し index.html をブラウザで開いてください。施設検索は端末内、背景地図はインターネット接続が必要です。スナップショットは自動更新されません。募集の継続は公式ページで確認してください。外部への再配布はしないでください。\n",encoding="utf-8")
+    (out/"README.txt").write_text("Mediscope v0.9.1 private snapshot\nZIPを展開し index.html をブラウザで開いてください。施設検索は端末内、背景地図はインターネット接続が必要です。スナップショットは自動更新されません。募集の継続は公式ページで確認してください。外部への再配布はしないでください。\n",encoding="utf-8")
     print("MAP_BUILD "+json.dumps(data["meta"],ensure_ascii=False),flush=True)
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("--output",default="map_preview");a=p.parse_args();build(discover.api,a.output)
