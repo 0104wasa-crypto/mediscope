@@ -87,4 +87,34 @@ class DiscoveryTests(unittest.TestCase):
         p=Page('<a href="/recruit/nurse">看護師募集</a><a href="/recruit/doctor">医師</a>')
         self.assertEqual(links(p,"https://example.org/recruit/")[0],"https://example.org/recruit/doctor")
 
+
+    def test_patient_reception_is_not_job_closure(self):
+        p=page_evidence("担当医師 初診のみ 受付終了：10：30迄","https://example.org/")
+        self.assertFalse(p["physician_closure"])
+        self.assertEqual(p["page_decision"],"excluded")
+    def test_other_role_does_not_make_doctor_active(self):
+        p=page_evidence("医師\n看護師\n募集職種：看護師\n給与 30万円\n勤務時間 9時","https://example.org/recruit/")
+        self.assertNotEqual(p["page_decision"],"active")
+    def test_mixed_role_list_is_review(self):
+        p=page_evidence("看護師（パート）看護助手（パート）保育士（正職員）医師看護師医療事務","https://example.org/recruit/")
+        self.assertEqual(p["page_decision"],"review")
+    def test_physician_section_closure(self):
+        p=page_evidence("医師\n募集を終了しました\n看護師\n募集中","https://example.org/recruit/")
+        self.assertTrue(p["physician_closure"])
+    def test_ai_evidence_validation(self):
+        from hybrid_review import validate_response
+        item={"pages":[{"url":"https://example.org/recruit","text":"非常勤医師を募集しています。"}]}
+        answer={"status":"active","attribution":"facility_confirmed","url":"https://example.org/recruit","quote":"非常勤医師を募集しています。"}
+        self.assertTrue(validate_response(item,answer)["requires_human_review"])
+        answer["quote"]="存在しない証拠"
+        self.assertEqual(validate_response(item,answer)["status"],"unknown")
+    def test_ai_queue_excludes_unavailable(self):
+        from hybrid_review import export_review_queue
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        with TemporaryDirectory() as d:
+            rows=[{"facility_id":"a","name":"A"}]
+            r={"facility_id":"a","job_decision":"needs_review","review_type":"unavailable","decision_reason":"missing","ai_context":[{"url":"https://example.org","text":"医師"}]}
+            self.assertEqual(export_review_queue([r],rows,Path(d)/"queue.json"),[])
+
 if __name__=="__main__": unittest.main()
