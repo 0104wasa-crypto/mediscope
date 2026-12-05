@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Unit tests
         run: |
-          python3 -m py_compile discover.py job_classifier.py tests/test_discover.py
+          python3 -m py_compile discover.py job_classifier.py hybrid_review.py tests/test_discover.py
           python3 -m unittest discover -s tests -v
       - name: Discover 100 facilities
         env:
@@ -40,4 +40,5 @@ jobs:
             pilot_review.csv
             pilot_summary.json
             blind_review.csv
+            ai_review_queue.json
           retention-days: 7
