@@ -15,6 +15,11 @@ FIELDS=re.compile(r"募集職種|募集要項|募集科目|応募資格|勤務�
 STRONG=re.compile(r"募集中|募集しています|募集しております|募集します|随時募集|随時受付|募集要項|募集職種")
 YEAR=re.compile(r"(?<!\d)(20\d{2})\s*(?:年度?|[./-]\d{1,2}[./-]\d{1,2})")
 INQUIRY=re.compile(r"問い合わせ|お問い合わせ|ご連絡")
+PATIENT=re.compile(r"初診|再診|休診|診療時間|受付時間|診察時間|外来担当|受付終了\s*[:：]?\s*\d|患者様|代診|診療受付")
+OTHER_ROLE=re.compile(r"看護師|看護助手|保育士|保育補助|医療事務|介護職|薬剤師|臨床検査技師|歯科衛生士|理学療法士|作業療法士|放射線技師|事務職")
+JOB_CLOSE=re.compile(r"充足|定員に達|募集(?:を|は)?(?:終了|停止|休止|締め切|締切)|募集(?:は)?(?:なし|ありません|していません|しておりません)|(?:応募|採用|求人|募集)受付終了")
+JOB_STRONG=re.compile(r"募集中|募集しています|募集しております|募集します|随時募集|随時受付|募集職種\s*[:：| ]")
+DETAIL_FIELDS=re.compile(r"募集科目|応募資格|勤務場所|勤務地|給与|勤務時間|雇用形態|応募方法|採用人数|募集人数|勤務日|待遇|診療科|常勤|非常勤|当直|スポット")
 def page_evidence(text,url="",today=None):
     year=(today or datetime.now(timezone.utc)).year
     path=unquote(urlsplit(url).path)
@@ -23,42 +28,66 @@ def page_evidence(text,url="",today=None):
     lines=[re.sub(r"\s+"," ",x).strip(" |") for x in text.splitlines() if x.strip(" |")]
     clean=[EXCLUDE.sub(" ",x) for x in lines]
     hits=[]
+    role_section=None
+    role_age=99
     for i,line in enumerate(clean):
-        window=" ".join(clean[max(0,i-1):i+3])
-        role=bool(ROLE.search(line))
-        if not role: continue
-        if CLOSED.search(line):
-            hits.append(("closed",line)); continue
+        # Mixed-role navigation or concatenated cards are never proof of a physician opening.
+        doctor=bool(ROLE.search(line))
+        other=bool(OTHER_ROLE.search(line))
         explicit=bool(EXPLICIT.search(line))
-        if PROFILE.search(line) and not STRONG.search(line): continue
-        if profile_path and not explicit and not STRONG.search(window): continue
+        if PATIENT.search(line) and not explicit:
+            continue
+        if doctor and other and not re.search(r"医師(?:を|の)?(?:募集中|募集しています|募集しております)",line):
+            role_section=None; role_age=99
+            if recruit_path: hits.append(("review",line))
+            continue
+        if other and not doctor:
+            role_section="other"; role_age=0
+            continue
+        if doctor and (explicit or re.fullmatch(r"(?:常勤|非常勤)?医師(?:[（(][^）)]{1,30}[）)])?",line) or re.search(r"募集職種",line)):
+            role_section="doctor"; role_age=0
+        else: role_age+=1
+        scoped=doctor or (role_section=="doctor" and role_age<=5)
+        if not scoped: continue
+        if PROFILE.search(line) and not explicit: continue
+        if profile_path and not explicit: continue
+        if JOB_CLOSE.search(line) and (doctor or role_section=="doctor"):
+            hits.append(("closed",line)); continue
         years=[int(x) for x in YEAR.findall(line)]
         if explicit and years and max(years)<year-1:
             hits.append(("historical",line)); continue
-        fields=set(FIELDS.findall(window))
-        if INQUIRY.search(line) and not STRONG.search(line):
+        # Only look ahead within the current role, not into nurse/other job sections.
+        nearby=[line]
+        for nxt in clean[i+1:i+4]:
+            if OTHER_ROLE.search(nxt) or (ROLE.search(nxt) and not doctor): break
+            nearby.append(nxt)
+        window=" ".join(nearby)
+        fields=set(DETAIL_FIELDS.findall(window))
+        if INQUIRY.search(line) and not JOB_STRONG.search(line):
             hits.append(("review",line))
-        elif explicit and (STRONG.search(line) or (recruit_path and len(fields)>=2) or re.search(r"医師募集\s*(?:月|火|水|木|金|土|日)曜日",line)):
+        elif explicit and (JOB_STRONG.search(line) or re.search(r"医師募集\s*(?:月|火|水|木|金|土|日)曜日",line)):
             hits.append(("active",line))
-        elif recruit_path and (len(fields)>=2 or ("|" in line and re.search(r"常勤|非常勤|当直",line) and re.search(r"採用|募集",window))) and not PROFILE.search(window):
+        elif recruit_path and scoped and len(fields)>=2 and not PROFILE.search(window):
+            hits.append(("active",window))
+        elif recruit_path and doctor and "|" in line and re.search(r"常勤|非常勤|当直",line) and any(RECRUIT.search(x) for x in clean[max(0,i-2):i+1]):
             hits.append(("active",line))
-        elif explicit or (recruit_path and (FIELDS.search(window) or line=="医師")):
+        elif explicit or (recruit_path and doctor):
             hits.append(("review",line))
-    # Explicit physician closure on a neighboring line of a physician recruitment section.
-    if not any(k=="closed" for k,_ in hits):
-        for i,line in enumerate(clean):
-            if CLOSED.search(line) and not re.search(r"看護師|事務|介護|歯科|研修医",line):
-                near=" ".join(clean[max(0,i-1):i+1])
-                if ROLE.search(near) and (recruit_path or RECRUIT.search(near)):
-                    hits.append(("closed",line))
-    if any(k=="closed" for k,_ in hits):
-        kind="review" if any(k=="active" for k,_ in hits) else "closed"
-    elif any(k=="active" for k,_ in hits):
-        kind="review" if any(k=="historical" for k,_ in hits) else "active"
-    elif any(k=="review" for k,_ in hits): kind="review"
-    elif any(k=="historical" for k,_ in hits): kind="historical"
+    kinds={k for k,_ in hits}
+    if "closed" in kinds:
+        kind="review" if "active" in kinds else "closed"
+    elif "active" in kinds:
+        kind="review" if "historical" in kinds else "active"
+    elif "review" in kinds: kind="review"
+    elif "historical" in kinds: kind="historical"
     else: kind="excluded"
-    return {"page_decision":kind,"signals":[{"type":k,"text":t[:240]} for k,t in hits[:12]],"recruitment_page":bool(recruit_path or any(RECRUIT.search(x) for x in lines)),"physician_closure":any(k=="closed" for k,_ in hits)}
+    # Bounded context for later review, only relevant recruitment lines.
+    context=[]
+    for i,line in enumerate(lines):
+        if ROLE.search(line) and (recruit_path or EXPLICIT.search(line)) and not PATIENT.search(line):
+            for v in lines[max(0,i-1):i+4]:
+                if v not in context: context.append(v)
+    return {"page_decision":kind,"signals":[{"type":k,"text":t[:240]} for k,t in hits[:12]],"recruitment_page":bool(recruit_path or any(RECRUIT.search(x) for x in lines)),"physician_closure":"closed" in kinds,"review_context":"\n".join(context)[:2400]}
 
 def physician_detail(url):
     path=unquote(urlsplit(url).path)
