@@ -1,0 +1,76 @@
+name: Clinic discovery v0.8.5
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/clinic-discovery.yml'
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [report_only, discovery]
+        default: report_only
+      priority:
+        description: 1 dialysis; 2 gastro/endoscopy; 3 internal medicine; 4 other; 0 all
+        type: choice
+        options: ['1', '2', '3', '4', '0']
+        default: '1'
+      prefecture:
+        type: choice
+        options: [all, 東京都, 神奈川県, 埼玉県, 千葉県]
+        default: all
+      limit:
+        type: choice
+        options: ['5', '25', '100']
+        default: '25'
+      minutes:
+        type: choice
+        options: ['15', '30', '60']
+        default: '30'
+      free_confirmed:
+        description: I checked remaining account free minutes and disabled paid overage
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: discovery-pilot
+  cancel-in-progress: false
+jobs:
+  clinic:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event_name == 'push' && 5 || fromJSON(inputs.minutes || '30') }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Offline tests
+        run: |
+          python3 -m py_compile clinic_discovery.py
+          python3 -m unittest discover -s tests -p 'test_clinic*.py' -v
+          python3 -m unittest discover -s tests -p 'test_hospital*.py' -v
+      - name: Read-only queue report
+        if: github.event_name == 'push' || inputs.mode == 'report_only'
+        env:
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python3 clinic_discovery.py --report-only
+      - name: Require free allowance confirmation
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'discovery' && !inputs.free_confirmed
+        run: exit 1
+      - name: Bounded clinic discovery
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'discovery' && inputs.free_confirmed
+        env:
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ROLLOUT_FREE_CONFIRMED: 'yes'
+          PRIORITY: ${{ inputs.priority }}
+          PREFECTURE: ${{ inputs.prefecture }}
+          LIMIT: ${{ inputs.limit }}
+          MINUTES: ${{ inputs.minutes }}
+        run: python3 clinic_discovery.py --priority "$PRIORITY" --prefecture "$PREFECTURE" --limit "$LIMIT" --minutes "$MINUTES"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: clinic-discovery-report
+          path: clinic_report/
+          if-no-files-found: ignore
+          retention-days: 7
