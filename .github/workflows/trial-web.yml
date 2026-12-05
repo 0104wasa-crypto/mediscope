@@ -60,7 +60,7 @@ jobs:
       - name: Upload only data-free static web files
         uses: actions/upload-artifact@v4
         with:
-          name: Mediscope-v1.1-ID-login-shell
+          name: Mediscope-v1.2-simple-map-shell
           path: web_public/
           retention-days: 7
           if-no-files-found: error
