@@ -182,7 +182,7 @@ class DiscoveryTests(unittest.TestCase):
             result=request_once({"model":"openai/gpt-oss-20b","messages":[]},"fake-key")
             self.assertEqual(result,({"status":"unknown"},"50","20000"))
             self.assertEqual(factory.call_args.kwargs["max_retries"],0)
-            self.assertEqual(factory.call_args.kwargs["base_url"],"https://api.groq.com/openai/v1")
+            self.assertEqual(factory.call_args.kwargs["base_url"],"https://api.groq.com")
     def test_official_sdk_403_safe(self):
         import httpx, groq, json
         from unittest.mock import patch
@@ -196,5 +196,25 @@ class DiscoveryTests(unittest.TestCase):
             d=safe_http_diagnostic(caught.exception)
             self.assertEqual(d["category"],"model_permission")
             self.assertNotIn("SECRET_EXAMPLE",json.dumps(d))
+
+
+    def test_sdk_actual_request_paths(self):
+        import httpx, groq
+        from unittest.mock import patch
+        from groq_audit import request_once, list_models, request_body
+        paths=[]
+        def handler(req):
+            paths.append((req.method,req.url.host,req.url.path))
+            if req.method=="GET":
+                return httpx.Response(200,json={"object":"list","data":[{"id":"openai/gpt-oss-20b","object":"model","created":0,"owned_by":"OpenAI"}]})
+            return httpx.Response(200,json={"id":"test","object":"chat.completion","created":0,"model":"openai/gpt-oss-20b","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"{\"status\":\"unknown\"}"}}]})
+        real_client=httpx.Client
+        def mock_client(**kwargs):
+            return real_client(transport=httpx.MockTransport(handler),**kwargs)
+        with patch("httpx.Client",side_effect=mock_client):
+            self.assertIn("openai/gpt-oss-20b",list_models("fake"))
+            result=request_once(request_body({"facility_name":"A病院","pages":[]}),"fake")
+            self.assertEqual(result[0]["status"],"unknown")
+        self.assertEqual(paths,[("GET","api.groq.com","/openai/v1/models"),("POST","api.groq.com","/openai/v1/chat/completions")])
 
 if __name__=="__main__": unittest.main()
