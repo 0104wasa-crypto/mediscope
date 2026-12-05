@@ -1,0 +1,76 @@
+name: Hospital live review v0.8.2.1
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/hospital-live-review.yml'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Report only or focused live review
+        type: choice
+        options: [report_only, live_review]
+        default: report_only
+      phase:
+        description: 1 = 118 strong candidates; 2 = 414 promising review cases
+        type: choice
+        options: ['1', '2']
+        default: '1'
+      minutes:
+        description: Hard job timeout (reserve this much account free allowance)
+        type: choice
+        options: ['15', '30', '60', '120']
+        default: '120'
+      limit:
+        description: Maximum facilities this run
+        type: choice
+        options: ['5', '25', '118']
+        default: '118'
+      free_confirmed:
+        description: I checked account free allowance and paid overage is disabled
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: discovery-pilot
+  cancel-in-progress: false
+jobs:
+  live-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event_name == 'push' && 5 || fromJSON(inputs.minutes || '120') }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Offline regression tests
+        run: |
+          python3 -m py_compile hospital_live_review.py
+          python3 -m unittest discover -s tests -p 'test_hospital*.py' -v
+      - name: Report only (no site access)
+        if: github.event_name == 'push' || inputs.mode == 'report_only'
+        env:
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python3 hospital_live_review.py --report-only
+      - name: Require free allowance confirmation
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'live_review' && !inputs.free_confirmed
+        run: |
+          echo "Confirm account free allowance and disabled overage before live review."
+          exit 1
+      - name: Focused live review
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'live_review' && inputs.free_confirmed
+        env:
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ROLLOUT_FREE_CONFIRMED: 'yes'
+          PHASE: ${{ inputs.phase }}
+          MINUTES: ${{ inputs.minutes }}
+          LIMIT: ${{ inputs.limit }}
+        run: python3 hospital_live_review.py --phase "$PHASE" --minutes "$MINUTES" --limit "$LIMIT"
+      - name: Upload cumulative report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hospital-live-review-report
+          path: hospital_live_report/
+          if-no-files-found: ignore
+          retention-days: 7
