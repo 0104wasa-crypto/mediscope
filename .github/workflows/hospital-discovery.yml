@@ -1,0 +1,57 @@
+name: Hospital discovery v0.8
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Check database only or scan pending hospitals
+        type: choice
+        options:
+          - check_db
+          - scan
+        default: check_db
+      batch_size:
+        description: Hospitals per batch (1-100)
+        type: choice
+        options:
+          - '5'
+          - '25'
+          - '50'
+          - '100'
+        default: '5'
+permissions:
+  contents: read
+concurrency:
+  group: discovery-pilot
+  cancel-in-progress: false
+jobs:
+  hospital:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Offline tests
+        run: |
+          python3 -m py_compile hospital_discovery.py discover.py
+          python3 -m unittest discover -s tests -p test_hospital.py -v
+      - name: Database preflight
+        env:
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python3 hospital_discovery.py --check-db
+      - name: Scan pending hospitals
+        if: inputs.mode == 'scan'
+        env:
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          BATCH: ${{ inputs.batch_size }}
+        run: python3 hospital_discovery.py --batch "$BATCH"
+      - name: Upload report and optional offline AI queue
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hospital-discovery-report
+          path: |
+            hospital_batch_summary.json
+            hospital_ai_queue.json
+          if-no-files-found: ignore
+          retention-days: 7
