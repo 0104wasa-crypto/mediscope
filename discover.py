@@ -19,6 +19,7 @@ LOCK = Lock()
 HOST_LOCKS = {}
 LAST = {}
 ROBOTS = {}
+DENIED_HOSTS = set()
 
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -48,6 +49,7 @@ def raw_get(url):
     with LOCK:
         lock = HOST_LOCKS.setdefault(host, Lock())
     with lock:
+        if host in DENIED_HOSTS: raise PermissionError('host_denied_in_this_run')
         time.sleep(max(0, 1.5-(time.monotonic()-LAST.get(host,0))))
         try:
             with build_opener(NoRedirect()).open(Request(url,headers={"User-Agent":UA,"Accept":"text/html,text/plain,*/*;q=0.1"}),timeout=10) as r:
@@ -55,6 +57,8 @@ def raw_get(url):
                 if len(raw)>MAX_BYTES: raise ValueError("response too large")
                 return r.status, r.headers, raw
         except HTTPError as e:
+            if e.code in (401,403,429):
+                DENIED_HOSTS.add(host)
             return e.code,e.headers,b""
         finally:
             LAST[host]=time.monotonic()
@@ -235,7 +239,9 @@ def discover(f):
             url,html=get_page(urlunsplit((p.scheme,p.netloc,"/","","")))
         result["resolved_url"]=url
         page=Page(html)
-        if DENY.search(page.all_text): raise PermissionError("possible usage restriction")
+        if DENY.search(page.all_text):
+            DENIED_HOSTS.add(urlsplit(url).hostname.lower())
+            raise PermissionError("possible usage restriction")
         approved=set(approved_group_urls(f,url))
         queue=[url]+sorted(approved)+links(page,url)[:8]
         seen=set()
@@ -254,7 +260,13 @@ def discover(f):
                     if not same_org(final,url) and not any(same_org(final,a) for a in approved):
                         result["candidates"].append(dict(url=final,evidence="",kind="manual_review")); continue
                     current=Page(body)
-                    if DENY.search(current.all_text): raise PermissionError("possible usage restriction")
+                    if DENY.search(current.all_text):
+                        DENIED_HOSTS.add(urlsplit(final).hostname.lower())
+                        raise PermissionError("possible usage restriction")
+                except PermissionError as e:
+                    result["candidates"].append(dict(url=target,evidence="",kind="unverified",error=str(e)[:180]))
+                    if urlsplit(target).hostname==urlsplit(url).hostname: break
+                    continue
                 except Exception as e:
                     result["candidates"].append(dict(url=target,evidence="",kind="unverified",error=str(e)[:180])); continue
             evidence=page_evidence(current.text,final)
