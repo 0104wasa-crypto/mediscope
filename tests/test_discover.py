@@ -117,4 +117,28 @@ class DiscoveryTests(unittest.TestCase):
             r={"facility_id":"a","job_decision":"needs_review","review_type":"unavailable","decision_reason":"missing","ai_context":[{"url":"https://example.org","text":"医師"}]}
             self.assertEqual(export_review_queue([r],rows,Path(d)/"queue.json"),[])
 
+
+    def test_trainee_only(self):
+        self.assertEqual(page_evidence("専攻医募集\n医師国家試験合格見込み\n応募資格\n給与","https://example.org/recruit/resident")["page_decision"],"excluded")
+    def test_ai_attribution_requires_name(self):
+        from groq_audit import validate_audit
+        item={"facility_name":"A病院","pages":[{"url":"https://example.org/recruit","text":"B病院で非常勤医師を募集しています。"}]}
+        a={"status":"active","attribution":"facility_confirmed","role":"general_physician","url":"https://example.org/recruit","quote":"非常勤医師を募集しています。","facility_quote":"B病院で非常勤医師を募集しています。"}
+        self.assertEqual(validate_audit(item,a)["attribution"],"unknown")
+    def test_ai_call_cap(self):
+        from groq_audit import run_audit
+        item={"facility_id":"a","facility_name":"A病院","baseline_decision":"needs_review","pages":[{"url":"https://example.org/recruit","text":"A病院で非常勤医師を募集しています。"}]}
+        answer={"status":"active","attribution":"facility_confirmed","role":"general_physician","url":"https://example.org/recruit","quote":"非常勤医師を募集しています。","facility_quote":"A病院で非常勤医師を募集しています。"}
+        r=run_audit([item,item],"fake",1,lambda b,k:(answer,"100","100000"),lambda n:None)
+        self.assertEqual(r["calls"],1)
+        self.assertEqual(r["results"][0]["experimental_decision"],"active_candidate")
+    def test_ai_429_no_retry(self):
+        from groq_audit import run_audit
+        from urllib.error import HTTPError
+        def reject(b,k): raise HTTPError("https://api.groq.com",429,"rate",{},None)
+        item={"facility_id":"a","facility_name":"A病院","baseline_decision":"needs_review","pages":[{"url":"https://example.org/recruit","text":"医師募集"}]}
+        r=run_audit([item,item],"fake",20,reject,lambda n:None)
+        self.assertEqual(r["calls"],1)
+        self.assertEqual(r["stop_reason"],"http_429")
+
 if __name__=="__main__": unittest.main()
