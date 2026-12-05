@@ -19,3 +19,48 @@ jobs:
         run: python3 -m pip install -r requirements-ai.txt
       - run: python3 -m py_compile discover.py job_classifier.py hybrid_review.py groq_audit.py tests/test_discover.py
       - run: python3 -m unittest discover -s tests -v
+  checkpoint_producer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 checkpoint_integration.py produce
+      - uses: actions/upload-artifact@v4
+        with:
+          name: offline-checkpoint-roundtrip
+          path: |
+            ai_audit.json
+            checkpoint/audit_state.json
+          retention-days: 1
+  checkpoint_consumer:
+    needs: checkpoint_producer
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: offline-checkpoint-roundtrip
+          path: restored
+      - run: python3 checkpoint_integration.py consume
+  real_checkpoint_inspection:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ai-only-report
+          run-id: '47462735469'
+          github-token: ${{ github.token }}
+          path: restored
+      - uses: actions/download-artifact@v4
+        with:
+          name: discovery-pilot-report
+          run-id: '47458880001'
+          github-token: ${{ github.token }}
+          path: saved
+      - run: python3 checkpoint_integration.py inspect --queue saved/ai_review_queue.json
