@@ -141,4 +141,32 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(r["calls"],1)
         self.assertEqual(r["stop_reason"],"http_429")
 
+
+    def test_safe_http_diagnostic(self):
+        from groq_audit import safe_http_diagnostic
+        from urllib.error import HTTPError
+        from io import BytesIO
+        import json
+        body={"error":{"code":"model_permission_blocked_project","type":"permissions_error","message":"Enable model. PRIVATE_TOKEN_EXAMPLE"}}
+        e=HTTPError("https://api.groq.com",403,"Forbidden",{},BytesIO(json.dumps(body).encode()))
+        d=safe_http_diagnostic(e)
+        self.assertEqual(d["category"],"model_permission")
+        self.assertEqual(d["provider_code"],"model_permission_blocked_project")
+        self.assertNotIn("PRIVATE_TOKEN_EXAMPLE",json.dumps(d))
+    def test_diagnostic_rejects_arbitrary_fields(self):
+        from groq_audit import safe_http_diagnostic
+        from urllib.error import HTTPError
+        from io import BytesIO
+        import json
+        e=HTTPError("https://api.groq.com",403,"Forbidden",{},BytesIO(b'{"error":{"code":"SECRET_EXAMPLE","type":"SECRET_EXAMPLE","message":"SECRET_EXAMPLE"}}'))
+        d=safe_http_diagnostic(e)
+        self.assertNotIn("SECRET_EXAMPLE",json.dumps(d))
+        self.assertEqual(d["category"],"permission_denied_unspecified")
+    def test_diagnostic_non_json(self):
+        from groq_audit import safe_http_diagnostic
+        from urllib.error import HTTPError
+        from io import BytesIO
+        e=HTTPError("https://api.groq.com",403,"Forbidden",{},BytesIO(b"<html>secret</html>"))
+        self.assertEqual(safe_http_diagnostic(e)["category"],"non_json_or_unreadable_error")
+
 if __name__=="__main__": unittest.main()
