@@ -1,5 +1,5 @@
 """Build a private portable map snapshot. Read-only API; never export secrets."""
-import argparse,base64,hashlib,json,shutil
+import argparse,base64,hashlib,json,shutil,re,unicodedata
 from datetime import datetime,timezone
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -9,7 +9,7 @@ import discover
 ROOT=Path(__file__).resolve().parent
 FIELDS="facility_id,name,facility_type,prefecture,address,website,website_url_valid,phone,phone_source_date,latitude,longitude,coordinate_valid,source_snapshot,specialty_labels,raw_specialty_labels,unresolved_labels,function_candidate_keys,specialty_source_date,quality_status,discovery_status,hospital_cached_status,hospital_live_status,last_checked_at,name_matched_homepage_url,homepage_status,hospital_homepage_candidate,map_evidence_state,discovery_reason"
 LINK_FIELDS="facility_id,url,observed_at,link_status,page_status,page_evidence,source_layer,evidence_id"
-JOB_FIELDS="facility_id,block_id,url,observed_at,link_status,evidence_state,anchor,status_quote,fields,agency_refusal_quotes,employment_labels,job_specialty_labels,weekday_labels,source_layer"
+JOB_FIELDS="facility_id,block_id,url,observed_at,link_status,evidence_state,anchor,status_quote,fields,agency_refusal_quotes,source_layer"
 ASSETS={"leaflet.js":"20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=","leaflet.css":"p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="}
 
 def read_all(api,table,fields,order,limit=200):
@@ -29,6 +29,23 @@ def safe_url(s):
         return s
     except ValueError: return None
 
+def exact_job_labels(r,known):
+    # Same conservative rules as physician_job_search_v086. Evaluate locally
+    # once per block; avoid repeated correlated SQL scans during pagination.
+    def values(key):
+        return [unicodedata.normalize("NFKC",str(x.get("value") or "")).strip()
+                for x in (r.get("fields") or {}).get(key,[])
+                if isinstance(x,dict) and str(x.get("quote") or "").strip()]
+    r["employment_labels"]=sorted(set(values("employment")) & {"常勤","非常勤","スポット"})
+    r["job_specialty_labels"]=sorted(set(values("specialty")) & known)
+    days=set()
+    for s in values("weekday"):
+        if re.fullmatch(r"(?:[月火水木金土日](?:曜日|曜)?[、,・ /]*)+",s):
+            bare=re.sub(r"曜日|曜","",s)
+            days.update(c+"曜" for c in "月火水木金土日" if c in bare)
+    r["weekday_labels"]=sorted(days)
+    return r
+
 def collect(api):
     facilities=list(read_all(api,"facility_search_v086",FIELDS,"facility_id"))
     byid={f["facility_id"]:f for f in facilities}
@@ -47,12 +64,15 @@ def collect(api):
         if not safe_url(r["url"]): unsafe+=1; continue
         byid[fid]["links"].append(r); links+=1
     seen=set()
-    for r in read_all(api,"physician_job_search_v086",JOB_FIELDS,"block_id",100):
+    known={r["canonical_name"] for t in ("specialty_dictionary_v084","specialty_aliases_v084") for r in read_all(api,t,"canonical_name","canonical_name")}
+    print("Facilities and recruitment links exported; collecting physician blocks",flush=True)
+    for r in read_all(api,"physician_job_blocks_v086",JOB_FIELDS,"block_id",200):
         fid=r.pop("facility_id")
         if fid not in byid or r["block_id"] in seen: raise RuntimeError("invalid job reference")
         seen.add(r["block_id"])
         if not safe_url(r["url"]): unsafe+=1; continue
-        byid[fid]["jobs"].append(r); jobs+=1
+        byid[fid]["jobs"].append(exact_job_labels(r,known)); jobs+=1
+    print("Physician blocks exported:",jobs,flush=True)
     seen=set()
     for r in read_all(api,"recruitment_manual_leads_v086","facility_id,url,reason,source_layer,observed_at","facility_id,url,source_layer,observed_at,reason",500):
         fid=r.pop("facility_id")
