@@ -46,6 +46,42 @@ $("snapshot").textContent="データ生成 "+date(data.meta.generated_at)+" JST"
 facilities.forEach(f=>{f._key=norm(f.name+" "+f.address+" "+f.prefecture);});
 let filtered=[],visible=[],pageNo=0,clusterIDs=null,selectedId=null,map=null,layer=null,tiles=null,tilesOn=!TEST,lastFilter=null;
 const pageSize=50;
+const mobile=matchMedia("(max-width:760px)");
+let currentView="map",fitOnReturn=false;
+function setView(view,scroll=true){
+ if(!["filters","map","results"].includes(view))return;
+ currentView=view;document.body.dataset.view=view;
+ for(const [id,v] of [["tabFilters","filters"],["tabMap","map"],["tabResults","results"]])$(id).setAttribute("aria-pressed",String(v===view));
+ if(mobile.matches&&scroll)window.scrollTo({top:0,behavior:"instant"});
+ if(view==="map"&&map){map.invalidateSize({pan:false});if(fitOnReturn){fitOnReturn=false;fit()}drawMap()}
+}
+function buildTouchChoices(selectId,containerId){
+ const select=$(selectId),container=$(containerId);
+ for(const o of select.options){
+   const label=el("label"),box=el("input");box.type="checkbox";box.value=o.value;box.checked=o.selected;
+   label.append(box,document.createTextNode(o.textContent));
+   box.addEventListener("change",()=>{o.selected=box.checked;applyFilters()});
+   container.append(label);
+ }
+}
+function syncTouchChoices(){
+ for(const [selectId,containerId] of [["specialties","specialtyPicker"],["jobDay","dayChoices"]]){
+   const selectedValues=new Set(selected(selectId));
+   for(const box of $(containerId).querySelectorAll("input"))box.checked=selectedValues.has(box.value);
+ }
+ const count=selected("specialties").length;
+ $("specCount").textContent=count?nf(count)+"診療科を選択中":"全診療科";
+ const query=norm($("specialtyFind").value);
+ for(const label of $("specialtyPicker").querySelectorAll("label")){const box=label.querySelector("input");label.hidden=!box.checked&&!norm(box.value).includes(query)}
+}
+buildTouchChoices("specialties","specialtyPicker");
+buildTouchChoices("jobDay","dayChoices");
+for(const [id,view] of [["tabFilters","filters"],["tabMap","map"],["tabResults","results"],["showMap","map"],["showResults","results"]]){
+ $(id).addEventListener("click",()=>{setView(view);if(view==="map")fit()});
+}
+$("clearSpecs").addEventListener("click",()=>{for(const o of $("specialties").options)o.selected=false;applyFilters()});
+mobile.addEventListener("change",()=>setView(currentView,false));
+setView("map",false);
 function criteria(){
  return {key:norm($("keyword").value),prefs:picked("pref"),types:picked("types"),states:picked("states"),
  specs:selected("specialties"),includeUnknownSpec:$("unknownSpec").checked,func:$("function").value,includeUnknownFunc:$("unknownFunction").checked,
@@ -74,18 +110,19 @@ function match(f,q){
  return {f,spec,func,job,unknown:[spec,func,job].filter(x=>x==="unknown").length};
 }
 function applyFilters(){
- lastFilter=criteria();clusterIDs=null;pageNo=0;
+ syncTouchChoices();lastFilter=criteria();clusterIDs=null;pageNo=0;
  filtered=facilities.map(f=>match(f,lastFilter)).filter(Boolean);
  drawMap();renderList();
 }
 function fit(){
  if(!map)return;
+ if(mobile.matches&&currentView!=="map"){fitOnReturn=true;return}
  const points=filtered.filter(x=>validCoord(x.f)).map(x=>[x.f.latitude,x.f.longitude]);
  if(points.length===1)map.setView(points[0],15);
  else if(points.length)map.fitBounds(L.latLngBounds(points),{padding:[25,25],maxZoom:15});
 }
 function drawMap(){
- if(!map||!layer)return;
+ if(!map||!layer||(mobile.matches&&currentView!=="map"))return;
  layer.clearLayers();
  const b=map.getBounds().pad(.08), zoom=map.getZoom(),grid=zoom>=16?18:zoom>=13?34:52;
  const cells=new Map();
@@ -102,7 +139,7 @@ function drawMap(){
       const marker=L.marker([c.lat/n,c.lng/n],{icon,keyboard:true,title:n+"施設"});
       marker.on("click",()=>{const bounds=L.latLngBounds(c.rows.map(f=>[f.latitude,f.longitude]));
          if(map.getZoom()<16&&bounds.getNorthEast().distanceTo(bounds.getSouthWest())>2){map.fitBounds(bounds,{maxZoom:16,padding:[30,30]})}
-         else{clusterIDs=new Set(c.rows.map(f=>f.facility_id));pageNo=0;renderList();if(n===1)openDetail(c.rows[0],false)}
+         else{clusterIDs=new Set(c.rows.map(f=>f.facility_id));pageNo=0;renderList();if(mobile.matches)setView("results");if(n===1)openDetail(c.rows[0],false)}
       });marker.addTo(layer);
    }
  }
@@ -149,7 +186,7 @@ function renderList(){
  const byName=(a,b)=>a.f.name.localeCompare(b.f.name,"ja")||a.f.facility_id.localeCompare(b.f.facility_id);
  visible.sort((a,b)=>a.unknown-b.unknown||($("sort").value==="name"?byName(a,b):states[state(a.f)].rank-states[state(b.f)].rank||byName(a,b)));
  const pages=Math.max(1,Math.ceil(visible.length/pageSize));pageNo=Math.min(pageNo,pages-1);
- $("count").textContent=nf(visible.length);$("page").textContent=(pageNo+1)+" / "+pages;
+ $("count").textContent=nf(visible.length);$("tabResults").textContent="一覧 "+nf(visible.length);$("showResults").textContent=nf(visible.length)+"件を見る";$("page").textContent=(pageNo+1)+" / "+pages;
  $("prev").disabled=pageNo<=0;$("next").disabled=pageNo+1>=pages;
  $("exportCsv").disabled=!visible.length;$("exportCsv").textContent="CSV出力（"+nf(visible.length)+"施設）";$("csvNote").textContent="一覧の全ページを出力。未取得の電話番号・URLは空欄です。";
  const unknown=visible.filter(x=>x.unknown).length,missing=visible.filter(x=>!validCoord(x.f)).length;
@@ -190,7 +227,7 @@ function openDetail(f,pan){
  if(!js.length)s.append(el("p","医師募集の根拠は未取得。","muted"));
  for(const j of js){const d=el("details");if(jobState(j)==="recent_positive_candidate")d.open=true;const matchLabel=lastFilter&&(lastFilter.employment||lastFilter.jobSpec||lastFilter.days.length||lastFilter.recentOnly)? "｜条件："+({match:"一致記載",unknown:"要確認",mismatch:"不一致"}[jobMatch(j,lastFilter)]):"";d.append(el("summary",(jobLabels[jobState(j)]||"要確認")+matchLabel+"｜"+(j.anchor||"医師募集")),el("p","取得 "+date(j.observed_at)+" JST","muted"),link(j.url,"出典ページを開く"));if(j.status_quote)d.append(el("p",j.status_quote,"quote"));for(const [k,label] of Object.entries(fieldLabels)){const vals=arr(j.fields?.[k]);if(!vals.length)continue;d.append(el("p",label));for(const v of vals){d.append(el("p",String(v.value||"")+"｜根拠："+String(v.quote||"未確認"),"quote"))}}for(const q of arr(j.agency_refusal_quotes))d.append(el("p","紹介会社に関する記載（原文確認）："+(typeof q==="string"?q:JSON.stringify(q)),"quote"));s.append(d)}
  $("detail").classList.add("open");$("detail").setAttribute("aria-hidden","false");$("detail").scrollTop=0;$("closeDetail").focus();
- if(pan&&map&&validCoord(f))map.setView([f.latitude,f.longitude],Math.max(15,map.getZoom()));renderList();
+ if(pan&&map&&validCoord(f)&&(!mobile.matches||currentView==="map"))map.setView([f.latitude,f.longitude],Math.max(15,map.getZoom()));renderList();
 }
 function closeDetail(){$("detail").classList.remove("open");$("detail").setAttribute("aria-hidden","true");selectedId=null;renderList()}
 function reset(){
@@ -219,7 +256,7 @@ $("clearCluster").addEventListener("click",()=>{clusterIDs=null;pageNo=0;renderL
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closeDetail()});
 let timer; $("keyword").addEventListener("input",()=>{clearTimeout(timer);timer=setTimeout(()=>{timer=null;applyFilters()},160)});
 $("exportCsv").addEventListener("click",exportCSV);
-$("specialtyFind").addEventListener("input",()=>{const q=norm($("specialtyFind").value);for(const o of $("specialties").options)o.hidden=!o.selected&&!norm(o.value).includes(q)});
+$("specialtyFind").addEventListener("input",syncTouchChoices);
 for(const id of ["pref","types","states","specialties","unknownSpec","function","unknownFunction","hasLinks","jobEmployment","jobSpecialty","jobDay","unknownJob","jobRecent"])$(id).addEventListener("change",applyFilters);
 setupMap();applyFilters();
 if(TEST){
@@ -243,6 +280,9 @@ if(TEST){
    const a={employment_labels:["非常勤"],weekday_labels:["月曜"],job_specialty_labels:[]},b={employment_labels:["常勤"],weekday_labels:["土曜"],job_specialty_labels:[]},q={employment:"非常勤",days:["土曜"],jobSpec:"",recentOnly:false};
    assert(jobMatch(a,q)==="mismatch"&&jobMatch(b,q)==="mismatch","no cross-block inference");
    reset();assert(filtered.length===25997,"reset");
+   const touch=Array.from($("specialtyPicker").querySelectorAll("input")).find(x=>x.value==="消化器内科");touch.click();assert(selected("specialties").includes("消化器内科")&&filtered.length<25997,"touch specialty selection");$("clearSpecs").click();assert(filtered.length===25997,"touch specialty clear");
+   $("specialtyFind").value="消化器";syncTouchChoices();assert(Array.from($("specialtyPicker").querySelectorAll("label")).some(x=>x.hidden),"specialty search");$("specialtyFind").value="";syncTouchChoices();
+   if(new URLSearchParams(location.search).get("mobile")==="1"){assert(mobile.matches,"mobile viewport");$("tabFilters").click();assert(document.body.dataset.view==="filters"&&getComputedStyle(document.querySelector(".map-area")).display==="none","mobile filter tab");$("showResults").click();assert(document.body.dataset.view==="results"&&getComputedStyle($("exportCsv")).display!=="none","mobile list CSV");$("tabMap").click();assert(document.body.dataset.view==="map"&&map.getSize().x>0,"mobile map resize");assert(document.documentElement.scrollWidth<=innerWidth+1,"mobile no horizontal overflow")}
    const missing=facilities.find(f=>!validCoord(f));openDetail(missing,false);assert($("detailBody").textContent.includes("座標未取得"),"missing coord retained");closeDetail();
    document.body.append(el("div","MEDISCOPE_BROWSER_TEST_PASS"));
  }catch(e){document.body.append(el("div","MEDISCOPE_BROWSER_TEST_FAIL "+e.message));console.error(e)}
