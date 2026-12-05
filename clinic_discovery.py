@@ -50,7 +50,7 @@ def page_record(url,page,facility_name,link,checked):
     evidence=[]
     for line in lines:
         s=norm(line)
-        if len(s)<=240 and not NOT_HIRING.search(s) and (RECRUIT_HEADING.fullmatch(s) or ROLE_RECRUIT.search(s)):
+        if len(s)<=240 and not NOT_HIRING.search(s) and (RECRUIT_HEADING.fullmatch(s) or ROLE_RECRUIT.search(s) or cached.anchor(s) and re.search(r"募集|求人|採用",s) or re.search(r"募集(?:職種|対象|人員)\s*[:：|]\s*(?:常勤|非常勤)?\s*(?:医師|看護師|医療事務|スタッフ|職員)",s)):
             evidence.append(line[:240])
     evidence=list(dict.fromkeys(evidence))[:5]
     if not evidence:
