@@ -3,7 +3,6 @@ Per-run limits are conservative, not a guarantee about the account's billing pla
 """
 import argparse, json, os, re, time
 from pathlib import Path
-from urllib.request import Request, build_opener, HTTPRedirectHandler
 from urllib.error import HTTPError
 from hybrid_review import validate_response
 from job_classifier import trainee_only, JOB_CLOSE, PATIENT, GENERAL_JOB, ROLE
@@ -14,9 +13,6 @@ MAX_CALLS=20
 MAX_BUDGET=80000
 MAX_OUTPUT=512
 MAX_INPUT_BYTES=5500
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self,req,fp,code,msg,headers,newurl):
-        return None
 
 def compact_item(item):
     """Only send bounded recruitment excerpts, no private candidate data."""
@@ -71,12 +67,20 @@ def request_body(item):
     return {"model":MODEL,"messages":[{"role":"system","content":prompt},{"role":"user","content":json.dumps(compact_item(item),ensure_ascii=False)}],"response_format":{"type":"json_object"},"temperature":0,"max_completion_tokens":MAX_OUTPUT,"reasoning_effort":"low"}
 
 def request_once(body,key):
-    req=Request(ENDPOINT,data=json.dumps(body,ensure_ascii=False).encode(),headers={"Content-Type":"application/json","Authorization":"Bearer "+key})
-    with build_opener(NoRedirect()).open(req,timeout=35) as response:
-        obj=json.loads(response.read(200000))
+    # Official SDK; lazy import keeps offline discovery independent of SDK.
+    import groq
+    import httpx
+    from io import BytesIO
+    with groq.Groq(api_key=key,base_url="https://api.groq.com/openai/v1",max_retries=0,timeout=35.0,http_client=httpx.Client(follow_redirects=False,timeout=35.0)) as client:
+        try:
+            response=client.chat.completions.with_raw_response.create(**body)
+        except groq.APIStatusError as exc:
+            # Preserve only the bounded body for the existing safe diagnostic.
+            raise HTTPError(ENDPOINT,exc.status_code,"provider error",{},BytesIO(exc.response.content[:16384])) from None
+        obj=response.parse()
         remaining=response.headers.get("x-ratelimit-remaining-requests")
         tokens=response.headers.get("x-ratelimit-remaining-tokens")
-    return json.loads(obj["choices"][0]["message"]["content"]),remaining,tokens
+        return json.loads(obj.choices[0].message.content),remaining,tokens
 
 def safe_http_diagnostic(exc):
     """Never store provider messages, request bodies, credentials or arbitrary headers."""
