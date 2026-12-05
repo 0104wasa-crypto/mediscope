@@ -77,7 +77,7 @@ function syncTouchChoices(){
 buildTouchChoices("specialties","specialtyPicker");
 buildTouchChoices("jobDay","dayChoices");
 for(const [id,view] of [["tabFilters","filters"],["tabMap","map"],["tabResults","results"],["showMap","map"],["showResults","results"]]){
- $(id).addEventListener("click",()=>{setView(view);if(view==="map")fit()});
+ $(id).addEventListener("click",()=>{setView(view);if(id==="showMap")fit()});
 }
 $("clearSpecs").addEventListener("click",()=>{for(const o of $("specialties").options)o.selected=false;applyFilters()});
 mobile.addEventListener("change",()=>setView(currentView,false));
