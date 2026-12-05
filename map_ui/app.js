@@ -254,13 +254,25 @@ function setupMap(){
  if(typeof L==="undefined"){$("map").append(el("p","地図ライブラリを読み込めません。施設一覧は利用できます。","fallback"));$("fit").disabled=true;$("tiles").disabled=true;return}
  map=L.map("map",{preferCanvas:true,minZoom:6,maxZoom:18,zoomControl:true}).setView([35.70,139.72],9);
  layer=L.layerGroup().addTo(map);
+ if(window.MediscopeSimpleMap){
+   try{
+     tiles=window.MediscopeSimpleMap.create();
+     if(tilesOn)tiles.addTo(map);
+   }catch(e){
+     if(tiles&&map.hasLayer(tiles))try{map.removeLayer(tiles)}catch{}
+     tiles=null;tilesOn=false;
+     $("mapCount").textContent="背景地図を読み込めません。施設一覧は利用できます。";
+     $("tiles").disabled=true;
+   }
+ }else{
  tiles=L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png",{minZoom:6,maxZoom:18,maxNativeZoom:18,noWrap:true,attribution:'<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener noreferrer">地理院タイル</a>'});
  if(tilesOn)tiles.addTo(map);
+ }
  $("tiles").textContent=tilesOn?"背景地図 OFF":"背景地図 ON";
  map.on("moveend zoomend",()=>{drawMap();if($("viewport").checked){pageNo=0;renderList()}});
 }
 $("reset").addEventListener("click",reset);$("fit").addEventListener("click",fit);
- $("tiles").addEventListener("click",()=>{if(!map)return;tilesOn=!tilesOn;if(tilesOn)tiles.addTo(map);else map.removeLayer(tiles);$("tiles").textContent=tilesOn?"背景地図 OFF":"背景地図 ON"});
+ $("tiles").addEventListener("click",()=>{if(!map||!tiles)return;tilesOn=!tilesOn;try{if(tilesOn)tiles.addTo(map);else map.removeLayer(tiles)}catch{tilesOn=false;$("tiles").disabled=true}$("tiles").textContent=tilesOn?"背景地図 OFF":"背景地図 ON"});
 $("prev").addEventListener("click",()=>{pageNo--;renderList()});$("next").addEventListener("click",()=>{pageNo++;renderList()});
 $("viewport").addEventListener("change",()=>{pageNo=0;renderList()});$("sort").addEventListener("change",()=>{pageNo=0;renderList()});
 $("clearCluster").addEventListener("click",()=>{clusterIDs=null;pageNo=0;renderList()});$("closeDetail").addEventListener("click",closeDetail);
