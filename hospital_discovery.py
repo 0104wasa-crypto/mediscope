@@ -29,11 +29,12 @@ def persist(api,f,r,batch_id):
     payload.update(checked_at=datetime.now(timezone.utc).isoformat(),homepage_url=r.get("resolved_url"),candidates=r.get("candidates",[]),ai_context=r.get("ai_context",[])[:4],batch_id=batch_id)
     api(TABLE,{"on_conflict":"facility_id"},[payload])
 
-def run(api,limit,batch_id,crawler=discover.discover,workers=WORKERS):
+def run(api,limit,batch_id,crawler=discover.discover,workers=WORKERS,deadline=None):
     rows=pending_batch(api,limit)
     results=[]
     # Each chunk is small; a completed checkpoint survives a cancelled workflow.
     for i in range(0,len(rows),workers):
+        if deadline is not None and time.monotonic()>=deadline: break
         chunk=rows[i:i+workers]
         with ThreadPoolExecutor(max_workers=workers) as pool:
             futures=[pool.submit(scan,f,crawler) for f in chunk]
