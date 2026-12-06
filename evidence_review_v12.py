@@ -4,7 +4,9 @@ import hospital_review as h
 
 OTHER_ROLE = re.compile(r"看護師|准看護師|医療事務|受付スタッフ|薬剤師|理学療法士|作業療法士|臨床工学技士|臨床検査技師|放射線技師|看護助手|歯科医師|研修医|専攻医|介護職")
 OTHER_HIRING = re.compile(r"募集|求人|採用")
-PHYSICIAN = re.compile(r"医師|診察医|読影医")
+PHYSICIAN = re.compile(r"医師|診察医|読影医|ドクター|医員")
+ALIAS_HEADING = re.compile(r"^(?:(?:常勤|非常勤|スポット)\s*)?(?:ドクター|医員)\s*(?:募集(?:要項|中)?|採用(?:情報)?|求人(?:情報)?)(?:[：:]\s*)?$")
+ROLE_BOUNDARY = re.compile(r"^(?:看護師|准看護師|受付|医療事務|SNS運用|広報|事務スタッフ|薬剤師|臨床検査技師|理学療法士).{0,30}(?:募集|採用|求人)")
 TECHNICAL = re.compile(r"robots|HTTP |redirect|timeout|unavailable|blocked|terms_not_checked|non_html|error|denied", re.I)
 
 def review_saved(row, pages, leads):
@@ -29,6 +31,9 @@ def review_saved(row, pages, leads):
         return result("physician_possible", "positive_page_requires_job_identity_review", positive)
     if blocks:
         return result("physician_possible", "physician_block_needs_review", matched)
+    alias_pages = [p for p in matched if any(ALIAS_HEADING.fullmatch(h.norm(q)) for q in p.get("recruitment_evidence", [])) or p.get("experimental_v12",{}).get("sections")]
+    if alias_pages:
+        return result("physician_possible", "physician_alias_or_section_evidence", alias_pages)
     if closed and not leads and len(matched)==len(pages) and all((p.get("page_status") or p.get("status")) == "historical_or_closed" for p in matched):
         return result("physician_history", "explicit_historical_or_closed_in_observed_scope", closed)
     if leads or len(matched)!=len(pages):
@@ -72,14 +77,23 @@ def review_live_page(url, text, all_text, facility_name, checked):
     lines=h.source_lines(text)
     sections=[]
     for i,line in enumerate(lines):
-        if not h.anchor(line):
+        alias=bool(ALIAS_HEADING.fullmatch(h.norm(line)))
+        if not h.anchor(line) and not alias:
             continue
         block=[line]
         for nxt in lines[i+1:i+9]:
-            if h.anchor(nxt) or h.OTHER.search(h.norm(nxt)) or h.PROFILE.search(h.norm(nxt)):
+            if h.anchor(nxt) or ALIAS_HEADING.fullmatch(h.norm(nxt)) or ROLE_BOUNDARY.search(h.norm(nxt)) or h.OTHER.search(h.norm(nxt)) or h.PROFILE.search(h.norm(nxt)):
                 break
             block.append(nxt)
-        p=live.classify(url,SimpleNamespace(text="\n".join(block),all_text=all_text),facility_name,checked)
+        # Use a normalized heading only internally; evidence preserves source text.
+        normalized=[re.sub(r"ドクター|医員","医師",line,count=1) if alias else line]+block[1:]
+        p=live.classify(url,SimpleNamespace(text="\n".join(normalized),all_text=all_text),facility_name,checked)
+        if alias:
+            for b in p["blocks"]:
+                if b.get("anchor")==normalized[0]: b["anchor"]=line
+                if b.get("status_quote")==normalized[0]: b["status_quote"]=line
+            for key in ("closure_quotes","historical_quotes","deadline_expired_quotes"):
+                p[key]=[line if q==normalized[0] else q for q in p[key]]
         sections.append({"anchor":line,"status":p["status"],"blocks":p["blocks"],
                          "closure_quotes":p["closure_quotes"],"historical_quotes":p["historical_quotes"],
                          "deadline_expired_quotes":p["deadline_expired_quotes"]})
