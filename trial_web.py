@@ -25,8 +25,9 @@ def make_chunks(data,snapshot_id,size=500):
     if not 1<=len(chunks)<=200: raise ValueError("invalid chunk count")
     return chunks
 
-def publish(api):
-    data=m.collect(api); data["meta"]["version"]="1.0"
+def publish(api,data=None):
+    if data is None: data=m.collect(api)
+    data["meta"]["version"]="1.0"
     snapshot_id=str(uuid.uuid4())
     chunks=make_chunks(data,snapshot_id)
     for c in chunks:
