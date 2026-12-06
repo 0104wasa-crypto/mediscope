@@ -53,6 +53,16 @@ class RefreshTests(unittest.TestCase):
         m.checkpoint(api,facility(),a,{"observation":r},"test")
         self.assertEqual(calls[0][2][0]["observation"],r)
         self.assertEqual(calls[0][2][0]["attempt"]["status"],"blocked")
+    def test_previous_unvisited_observation_remains_stale(self):
+        calls=[]
+        old=result()
+        newer=dict(result("not_found"),recruitment_pages=[])
+        m.checkpoint(lambda *args: calls.append(args),facility(),newer,{"observation":old},"test")
+        stored=calls[0][2][0]
+        self.assertTrue(stored["observation"]["recruitment_pages"][0]["refresh_retained"])
+        f=m.overlay(facility(),stored,set(),NOW)
+        self.assertEqual(f["jobs"][0]["evidence_state"],"stale_candidate")
+        self.assertEqual(f["map_evidence_state"],"needs_review")
     def test_scope_uncertain_never_positive(self):
         r=result()
         r["recruitment_pages"][0]["facility_name_match"]=None
