@@ -51,7 +51,12 @@ def checkpoint(api, row, result, before, run_id):
     # Retain the last usable observation if blocked, incomplete or uncertain.
     observation = before.get("observation") if before else None
     if result["status"] in GOOD and result.get("official_status") == "verified_name_match":
-        observation = result
+        # Carry forward unvisited previous pages, with their original dates.
+        # They are never treated as newly verified.
+        pages = result.get("recruitment_pages",[])
+        urls = {p["url"] for p in pages}
+        retained = [dict(p,refresh_retained=True) for p in (observation or {}).get("recruitment_pages",[]) if p["url"] not in urls]
+        observation = dict(result,recruitment_pages=pages+retained)
     api(TABLE, {"on_conflict":"facility_id"}, [{"facility_id":row["facility_id"],
         "attempted_at":result["checked_at"],"attempt":result,"observation":observation,"run_id":run_id}])
 
@@ -150,10 +155,10 @@ def overlay(f, row, known, now):
                     and b.get("status")=="live_positive_candidate" and bool(b.get("status_quote")))
                 if closure:
                     state = "historical_or_closed"
-                elif positive and usable and a["status"]=="doctor_candidate" and fresh(p.get("checked_at"),now):
+                elif positive and usable and not p.get("refresh_retained") and a["status"]=="doctor_candidate" and fresh(p.get("checked_at"),now):
                     state = "recent_positive_candidate"
                 elif positive:
-                    state = "stale_candidate" if not fresh(p.get("checked_at"),now) else "needs_review"
+                    state = "stale_candidate" if p.get("refresh_retained") or not fresh(p.get("checked_at"),now) else "needs_review"
                 else:
                     state = "needs_review"
                 job = dict(block_id=evidence_id+":"+str(k),url=url,observed_at=p.get("checked_at"),
