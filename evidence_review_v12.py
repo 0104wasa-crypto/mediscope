@@ -64,3 +64,36 @@ def review_blocks(url, lines, year, scope):
         sections.append(dict(anchor=line, status=p["status"], blocks=p["blocks"],
                              closure_quotes=p["closure_quotes"],historical_quotes=p["historical_quotes"]))
     return sections
+
+def review_live_page(url, text, all_text, facility_name, checked):
+    """Experimental per-section evidence. No facility-level positive promotion."""
+    from types import SimpleNamespace
+    import hospital_live_review as live
+    lines=h.source_lines(text)
+    sections=[]
+    for i,line in enumerate(lines):
+        if not h.anchor(line):
+            continue
+        block=[line]
+        for nxt in lines[i+1:i+9]:
+            if h.anchor(nxt) or h.OTHER.search(h.norm(nxt)) or h.PROFILE.search(h.norm(nxt)):
+                break
+            block.append(nxt)
+        p=live.classify(url,SimpleNamespace(text="\n".join(block),all_text=all_text),facility_name,checked)
+        sections.append({"anchor":line,"status":p["status"],"blocks":p["blocks"],
+                         "closure_quotes":p["closure_quotes"],"historical_quotes":p["historical_quotes"],
+                         "deadline_expired_quotes":p["deadline_expired_quotes"]})
+    # Generic or duplicate anchors may refer to the same job; conflicting
+    # section states must not be promoted automatically.
+    states={s["status"] for s in sections}
+    mixed="live_positive_candidate" in states and "historical_or_closed" in states
+    distinct=False
+    if mixed:
+        def identity(s):
+            a=h.norm(s["anchor"])
+            return (tuple(sorted(set(h.SPECIALTIES.findall(a)))),tuple(sorted(set(h.TYPES.findall(a)))))
+        positives=[identity(s) for s in sections if s["status"]=="live_positive_candidate"]
+        closures=[identity(s) for s in sections if s["status"]=="historical_or_closed"]
+        distinct=all(a[0] and b[0] and set(a[0]).isdisjoint(b[0]) for a in positives for b in closures)
+    return {"sections":sections,"mixed_status":mixed,"distinct_specialty_hint":distinct,
+            "verification":"experimental_requires_identity_and_cross_page_review"}
