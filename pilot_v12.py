@@ -12,10 +12,8 @@ from clinic_rollout import HostLocks
 import hospital_live_review as live
 from evidence_review_v12 import review_saved,review_live_page
 
-def parser(url,page,name,link,checked):
+def parser(url,page,name,link,checked,extra=None):
     base=c.page_record(url,page,name,link,checked)
-    if base is None:
-        return None
     # Match the baseline parser's removal of recruitment-only navigation labels.
     labels=sorted({c.norm(label) for _,label in page.links if c.hiring_label(label)},key=len,reverse=True)
     lines=[]
@@ -27,7 +25,12 @@ def parser(url,page,name,link,checked):
         if not rem and any(label in c.norm(line) for label in labels if label):
             continue
         lines.append(line)
-    base["experimental_v12"]=review_live_page(url,"\n".join(lines),page.all_text,name,checked)
+    evidence=review_live_page(url,"\n".join(lines),page.all_text,name,checked)
+    if base is not None:
+        base["experimental_v12"]=evidence
+    elif extra is not None and evidence["sections"]:
+        extra.append({"url":url,"facility_name_match":live.name_match(name,page.all_text),
+                      "checked_at":checked.isoformat(),"experimental_v12":evidence})
     return base
 
 def run(api,limit,minutes,output):
@@ -56,11 +59,14 @@ def run(api,limit,minutes,output):
             if time.monotonic()>=deadline:
                 return None
             q={"facility_id":fid,"input_url":f.get("website"),"facilities":f}
-            r=c.process(api,q,denied,deadline,facility_types=("clinic","hospital"),seed_urls=[s["url"] for s in seeds],page_parser=parser)
+            extra=[]
+            def collect_parser(*args):
+                return parser(*args,extra=extra)
+            r=c.process(api,q,denied,deadline,facility_types=("clinic","hospital"),seed_urls=[s["url"] for s in seeds],page_parser=collect_parser)
             if time.monotonic()>=deadline:
                 return None
-        decision=review_saved({"map_evidence_state":"needs_review","discovery_reason":r["reason"]},r["recruitment_pages"],r["manual_leads"])
-        return dict(cohort=x,result=r,review=decision)
+        decision=review_saved({"map_evidence_state":"needs_review","discovery_reason":r["reason"]},r["recruitment_pages"]+extra,r["manual_leads"])
+        return dict(cohort=x,result=r,experimental_extra_pages=extra,review=decision)
     counts=Counter()
     with (out/"observations.jsonl").open("w",encoding="utf-8") as file:
         with ThreadPoolExecutor(max_workers=4) as pool:
