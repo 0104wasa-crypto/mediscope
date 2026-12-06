@@ -71,7 +71,7 @@ def page_record(url,page,facility_name,link,checked):
             "historical_quotes":p["historical_quotes"],"deadline_expired_quotes":p["deadline_expired_quotes"],
             "agency_refusal_quotes":p["agency_refusal_quotes"],"checked_at":checked.isoformat(),
             "verification":"official_host_page_observed_not_employer_confirmed"}
-def process(api,q,denied,deadline,fetcher=live.Fetcher,facility_types=('clinic',),seed_urls=()):
+def process(api,q,denied,deadline,fetcher=live.Fetcher,facility_types=('clinic',),seed_urls=(),page_parser=page_record):
     f=q["facilities"]; root=q.get("input_url")
     result={"facility_id":q["facility_id"],"official_url":None,"official_status":"uninvestigated",
             "status":"manual_review","checked_at":live.now().isoformat(),"reason":None,"recruitment_pages":[],"manual_leads":[],"requests":0}
@@ -113,7 +113,7 @@ def process(api,q,denied,deadline,fetcher=live.Fetcher,facility_types=('clinic',
             try: get(u)
             except live.Deferred as e:
                 lead({"url":u,"from_url":home},str(e)); return done("manual_review","terms_not_checked")
-        rec=page_record(home,page,f["name"],None,live.now())
+        rec=page_parser(home,page,f["name"],None,live.now())
         if rec: pages.append(rec)
         queue=link_candidates(page,home)
         for u in seed_urls:
@@ -131,7 +131,7 @@ def process(api,q,denied,deadline,fetcher=live.Fetcher,facility_types=('clinic',
                 final,doc=get(u); fetched+=1
                 if final!=u and final in seen: continue
                 seen.add(final)
-                rec=page_record(final,doc,f["name"],item,live.now())
+                rec=page_parser(final,doc,f["name"],item,live.now())
                 if rec:
                     if not any(p["url"]==final for p in pages): pages.append(rec)
                     if not rec["facility_name_match"]: lead(item,"recruitment_page_facility_scope_uncertain")

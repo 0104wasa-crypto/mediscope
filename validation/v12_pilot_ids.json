@@ -1,0 +1,302 @@
+[
+  {
+    "facility_id": "clinic:1322136900720",
+    "facility_type": "clinic",
+    "review_v12": "other_role_evidence_only"
+  },
+  {
+    "facility_id": "clinic:1322136200403",
+    "facility_type": "clinic",
+    "review_v12": "other_role_evidence_only"
+  },
+  {
+    "facility_id": "clinic:1121105000601",
+    "facility_type": "clinic",
+    "review_v12": "other_role_evidence_only"
+  },
+  {
+    "facility_id": "clinic:1421404582600",
+    "facility_type": "clinic",
+    "review_v12": "other_role_evidence_only"
+  },
+  {
+    "facility_id": "clinic:1121101211000",
+    "facility_type": "clinic",
+    "review_v12": "other_role_evidence_only"
+  },
+  {
+    "facility_id": "clinic:1322133700234",
+    "facility_type": "clinic",
+    "review_v12": "other_role_evidence_only"
+  },
+  {
+    "facility_id": "clinic:1322134211880",
+    "facility_type": "clinic",
+    "review_v12": "other_role_evidence_only"
+  },
+  {
+    "facility_id": "clinic:1421425459000",
+    "facility_type": "clinic",
+    "review_v12": "other_role_evidence_only"
+  },
+  {
+    "facility_id": "clinic:1322139200113",
+    "facility_type": "clinic",
+    "review_v12": "other_role_evidence_only"
+  },
+  {
+    "facility_id": "clinic:1322137200032",
+    "facility_type": "clinic",
+    "review_v12": "other_role_evidence_only"
+  },
+  {
+    "facility_id": "clinic:1322137553080",
+    "facility_type": "clinic",
+    "review_v12": "other_role_evidence_only"
+  },
+  {
+    "facility_id": "clinic:1221224538000",
+    "facility_type": "clinic",
+    "review_v12": "other_role_evidence_only"
+  },
+  {
+    "facility_id": "clinic:1322136500151",
+    "facility_type": "clinic",
+    "review_v12": "other_role_evidence_only"
+  },
+  {
+    "facility_id": "clinic:1121125605200",
+    "facility_type": "clinic",
+    "review_v12": "other_role_evidence_only"
+  },
+  {
+    "facility_id": "clinic:1221230000338",
+    "facility_type": "clinic",
+    "review_v12": "other_role_evidence_only"
+  },
+  {
+    "facility_id": "clinic:1322136900409",
+    "facility_type": "clinic",
+    "review_v12": "physician_possible"
+  },
+  {
+    "facility_id": "clinic:1322136800114",
+    "facility_type": "clinic",
+    "review_v12": "physician_possible"
+  },
+  {
+    "facility_id": "clinic:1322136900344",
+    "facility_type": "clinic",
+    "review_v12": "physician_possible"
+  },
+  {
+    "facility_id": "clinic:1221230000046",
+    "facility_type": "clinic",
+    "review_v12": "physician_possible"
+  },
+  {
+    "facility_id": "clinic:1322135200098",
+    "facility_type": "clinic",
+    "review_v12": "physician_possible"
+  },
+  {
+    "facility_id": "clinic:1322135900135",
+    "facility_type": "clinic",
+    "review_v12": "physician_possible"
+  },
+  {
+    "facility_id": "clinic:1121102074100",
+    "facility_type": "clinic",
+    "review_v12": "physician_possible"
+  },
+  {
+    "facility_id": "clinic:1322133100628",
+    "facility_type": "clinic",
+    "review_v12": "physician_possible"
+  },
+  {
+    "facility_id": "clinic:1121100306500",
+    "facility_type": "clinic",
+    "review_v12": "physician_possible"
+  },
+  {
+    "facility_id": "clinic:1421408875400",
+    "facility_type": "clinic",
+    "review_v12": "physician_possible"
+  },
+  {
+    "facility_id": "clinic:1322137616170",
+    "facility_type": "clinic",
+    "review_v12": "physician_possible"
+  },
+  {
+    "facility_id": "clinic:1421427263600",
+    "facility_type": "clinic",
+    "review_v12": "physician_possible"
+  },
+  {
+    "facility_id": "clinic:1322135023370",
+    "facility_type": "clinic",
+    "review_v12": "physician_possible"
+  },
+  {
+    "facility_id": "clinic:1121104583300",
+    "facility_type": "clinic",
+    "review_v12": "physician_possible"
+  },
+  {
+    "facility_id": "clinic:1322136900088",
+    "facility_type": "clinic",
+    "review_v12": "physician_possible"
+  },
+  {
+    "facility_id": "hospital:1311138401190",
+    "facility_type": "hospital",
+    "review_v12": "physician_possible"
+  },
+  {
+    "facility_id": "hospital:1111102381300",
+    "facility_type": "hospital",
+    "review_v12": "physician_possible"
+  },
+  {
+    "facility_id": "hospital:1311135900001",
+    "facility_type": "hospital",
+    "review_v12": "physician_possible"
+  },
+  {
+    "facility_id": "hospital:1311137501790",
+    "facility_type": "hospital",
+    "review_v12": "physician_possible"
+  },
+  {
+    "facility_id": "hospital:1311137101771",
+    "facility_type": "hospital",
+    "review_v12": "physician_possible"
+  },
+  {
+    "facility_id": "hospital:1211205433000",
+    "facility_type": "hospital",
+    "review_v12": "physician_possible"
+  },
+  {
+    "facility_id": "hospital:1311134802050",
+    "facility_type": "hospital",
+    "review_v12": "physician_possible"
+  },
+  {
+    "facility_id": "hospital:1311135000680",
+    "facility_type": "hospital",
+    "review_v12": "physician_possible"
+  },
+  {
+    "facility_id": "hospital:1311130500550",
+    "facility_type": "hospital",
+    "review_v12": "physician_possible"
+  },
+  {
+    "facility_id": "hospital:1211205439900",
+    "facility_type": "hospital",
+    "review_v12": "physician_possible"
+  },
+  {
+    "facility_id": "hospital:1311137800640",
+    "facility_type": "hospital",
+    "review_v12": "physician_possible"
+  },
+  {
+    "facility_id": "hospital:1111101127000",
+    "facility_type": "hospital",
+    "review_v12": "physician_possible"
+  },
+  {
+    "facility_id": "hospital:1111108154600",
+    "facility_type": "hospital",
+    "review_v12": "physician_possible"
+  },
+  {
+    "facility_id": "hospital:1311137300002",
+    "facility_type": "hospital",
+    "review_v12": "physician_possible"
+  },
+  {
+    "facility_id": "hospital:1311132900200",
+    "facility_type": "hospital",
+    "review_v12": "physician_possible"
+  },
+  {
+    "facility_id": "clinic:1221230000148",
+    "facility_type": "clinic",
+    "review_v12": "role_unresolved"
+  },
+  {
+    "facility_id": "clinic:1322136136944",
+    "facility_type": "clinic",
+    "review_v12": "role_unresolved"
+  },
+  {
+    "facility_id": "clinic:1421407571700",
+    "facility_type": "clinic",
+    "review_v12": "role_unresolved"
+  },
+  {
+    "facility_id": "clinic:1322136100095",
+    "facility_type": "clinic",
+    "review_v12": "role_unresolved"
+  },
+  {
+    "facility_id": "clinic:1322133100513",
+    "facility_type": "clinic",
+    "review_v12": "role_unresolved"
+  },
+  {
+    "facility_id": "clinic:1322133700279",
+    "facility_type": "clinic",
+    "review_v12": "role_unresolved"
+  },
+  {
+    "facility_id": "clinic:1322133815180",
+    "facility_type": "clinic",
+    "review_v12": "role_unresolved"
+  },
+  {
+    "facility_id": "clinic:1421426638500",
+    "facility_type": "clinic",
+    "review_v12": "role_unresolved"
+  },
+  {
+    "facility_id": "clinic:1322135913530",
+    "facility_type": "clinic",
+    "review_v12": "role_unresolved"
+  },
+  {
+    "facility_id": "clinic:1322137112522",
+    "facility_type": "clinic",
+    "review_v12": "role_unresolved"
+  },
+  {
+    "facility_id": "clinic:1322139105450",
+    "facility_type": "clinic",
+    "review_v12": "role_unresolved"
+  },
+  {
+    "facility_id": "clinic:1221225848200",
+    "facility_type": "clinic",
+    "review_v12": "role_unresolved"
+  },
+  {
+    "facility_id": "clinic:1421425598700",
+    "facility_type": "clinic",
+    "review_v12": "role_unresolved"
+  },
+  {
+    "facility_id": "clinic:1322136300191",
+    "facility_type": "clinic",
+    "review_v12": "role_unresolved"
+  },
+  {
+    "facility_id": "clinic:1322136100039",
+    "facility_type": "clinic",
+    "review_v12": "role_unresolved"
+  }
+]
