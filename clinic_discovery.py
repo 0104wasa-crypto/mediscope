@@ -71,7 +71,7 @@ def page_record(url,page,facility_name,link,checked):
             "historical_quotes":p["historical_quotes"],"deadline_expired_quotes":p["deadline_expired_quotes"],
             "agency_refusal_quotes":p["agency_refusal_quotes"],"checked_at":checked.isoformat(),
             "verification":"official_host_page_observed_not_employer_confirmed"}
-def process(api,q,denied,deadline,fetcher=live.Fetcher):
+def process(api,q,denied,deadline,fetcher=live.Fetcher,facility_types=('clinic',),seed_urls=()):
     f=q["facilities"]; root=q.get("input_url")
     result={"facility_id":q["facility_id"],"official_url":None,"official_status":"uninvestigated",
             "status":"manual_review","checked_at":live.now().isoformat(),"reason":None,"recruitment_pages":[],"manual_leads":[],"requests":0}
@@ -82,7 +82,7 @@ def process(api,q,denied,deadline,fetcher=live.Fetcher):
     def lead(item,reason):
         if len(leads)<MAX_LEADS and not any(x["url"]==item["url"] for x in leads):
             leads.append(dict(url=item["url"],link_label=item.get("link_label",""),from_url=item.get("from_url"),reason=reason))
-    if f["facility_type"]!="clinic": raise RuntimeError("wrong facility type")
+    if f["facility_type"] not in facility_types: raise RuntimeError("wrong facility type")
     if not root or root!=f.get("website") or not f.get("website_url_valid") or not valid_link(root):
         result["official_status"]="missing_url"; return done("needs_official_url","missing_or_changed_master_url")
     if live.host(root) in denied:
@@ -115,7 +115,12 @@ def process(api,q,denied,deadline,fetcher=live.Fetcher):
                 lead({"url":u,"from_url":home},str(e)); return done("manual_review","terms_not_checked")
         rec=page_record(home,page,f["name"],None,live.now())
         if rec: pages.append(rec)
-        queue=link_candidates(page,home); seen={root,home,*terms}; fetched=1
+        queue=link_candidates(page,home)
+        for u in seed_urls:
+            if valid_link(u) and live.approved(u,root) and u!=home and not any(x["url"]==u for x in queue):
+                queue.append({"url":u,"link_label":"","from_url":home,"score":9})
+        queue.sort(key=lambda x:(-x["score"],x["url"]))
+        seen={root,home,*terms}; fetched=1
         while queue and fetched<MAX_PAGES:
             item=queue.pop(0); u=item["url"]
             if u in seen: continue
