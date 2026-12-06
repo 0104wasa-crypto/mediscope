@@ -38,5 +38,22 @@ class ReviewTests(unittest.TestCase):
     def test_scope_required(self):
         p=review_live_page(URL,"医師募集中","別の施設","みどり病院",NOW)
         self.assertNotEqual(p["sections"][0]["status"],"live_positive_candidate")
+    def test_doctor_alias_recruitment(self):
+        p=review_live_page(URL,"ドクター募集要項\n※現在募集しております。\n看護師募集要項\n現在募集しておりません。","みどり病院","みどり病院",NOW)
+        self.assertEqual(p["sections"][0]["anchor"],"ドクター募集要項")
+        self.assertEqual(p["sections"][0]["status"],"live_positive_candidate")
+        self.assertEqual(p["sections"][0]["blocks"][0]["anchor"],"ドクター募集要項")
+    def test_alias_not_other_role(self):
+        p=page(recruitment_evidence=["看護師募集","ドクター募集要項"])
+        self.assertEqual(review_saved(row(),[p],[])["status"],"physician_possible")
+    def test_doctor_profile_not_recruitment(self):
+        p=review_live_page(URL,"ドクター紹介\nドクター補助の看護師募集","みどり病院","みどり病院",NOW)
+        self.assertEqual(p["sections"],[])
+    def test_old_current_statement(self):
+        p=review_live_page(URL,"医師募集\n2022年9月現在、募集しております。","みどり病院","みどり病院",NOW)
+        self.assertNotEqual(p["sections"][0]["status"],"live_positive_candidate")
+    def test_closed_physician_other_role_active(self):
+        p=review_live_page(URL,"医師募集\n現在募集しておりません。\n事務スタッフ募集\n現在募集しております。","みどり病院","みどり病院",NOW)
+        self.assertEqual(p["sections"][0]["status"],"historical_or_closed")
 if __name__=="__main__":
     unittest.main()
