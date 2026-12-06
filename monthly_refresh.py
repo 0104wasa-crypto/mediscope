@@ -153,16 +153,19 @@ def overlay(f, row, known, now):
                     continue
                 positive = (p.get("page_status")=="live_positive_candidate"
                     and b.get("status")=="live_positive_candidate" and bool(b.get("status_quote")))
+                observed_positive = bool(positive and usable and not p.get("refresh_retained")
+                    and a["status"] == "doctor_candidate")
                 if closure:
                     state = "historical_or_closed"
-                elif positive and usable and not p.get("refresh_retained") and a["status"]=="doctor_candidate" and fresh(p.get("checked_at"),now):
+                elif observed_positive and fresh(p.get("checked_at"),now):
                     state = "recent_positive_candidate"
                 elif positive:
                     state = "stale_candidate" if p.get("refresh_retained") or not fresh(p.get("checked_at"),now) else "needs_review"
                 else:
                     state = "needs_review"
                 job = dict(block_id=evidence_id+":"+str(k),url=url,observed_at=p.get("checked_at"),
-                    link_status=link_status,evidence_state=state,anchor=b["anchor"],status_quote=b.get("status_quote"),
+                    link_status=link_status,evidence_state=state,last_observation_positive=observed_positive,
+                    anchor=b["anchor"],status_quote=b.get("status_quote"),
                     fields=b.get("fields",{}),agency_refusal_quotes=p.get("agency_refusal_quotes",[]),source_layer="monthly_v11")
                 new_jobs.append(export.exact_job_labels(job,known))
     f["links"] = list(old_links.values())
