@@ -76,5 +76,42 @@ class V14Tests(unittest.TestCase):
         n=section(id="2",heading="非常勤医師募集",status_hint="closed_or_historical",quotes=["非常勤医師募集","現在募集しておりません"])
         r=validate(item(section(),n),{"sections":[answer(),answer(id="2",status="historical_or_closed",quote="現在募集しておりません",attribution="unknown")]})
         self.assertEqual(r["status"],"conflicting_physician_evidence")
+    def test_low_minute_tokens_cooldown(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state={"version":"0.7.1","entries":{},"usage":[]}
+            queue=[item(section()),dict(item(section()),facility_id="test2")]
+            waits=[]
+            r=run(queue,"test",2,state,Path(tmp)/"state.json",requester=lambda *_:({"sections":[answer()]},"100","3000"),sleeper=waits.append)
+            self.assertEqual(r["calls"],2)
+            self.assertEqual(waits,[65])
+            self.assertEqual(r["low_minute_token_readings"],2)
+            self.assertIsNone(r["stop_reason"])
+    def test_daily_remaining_still_stops(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state={"version":"0.7.1","entries":{},"usage":[]}
+            queue=[item(section()),dict(item(section()),facility_id="test2")]
+            waits=[]
+            r=run(queue,"test",2,state,Path(tmp)/"state.json",requester=lambda *_:({"sections":[answer()]},"1","8000"),sleeper=waits.append)
+            self.assertEqual(r["calls"],1)
+            self.assertEqual(waits,[])
+            self.assertEqual(r["stop_reason"],"provider_daily_requests_low")
+    def test_invalid_negative_remaining(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state={"version":"0.7.1","entries":{},"usage":[]}
+            r=run([item(section())],"test",1,state,Path(tmp)/"state.json",requester=lambda *_:({"sections":[answer()]},"100","-1"),sleeper=lambda _:None)
+            self.assertEqual(r["stop_reason"],"invalid_rate_headers")
+    def test_rate_limit_error_not_retried(self):
+        from urllib.error import HTTPError
+        from io import BytesIO
+        with tempfile.TemporaryDirectory() as tmp:
+            state={"version":"0.7.1","entries":{},"usage":[]}
+            calls=[]
+            def request(*_):
+                calls.append(1)
+                raise HTTPError("https://example.org",429,"rate limit",{},BytesIO(b"{}"))
+            r=run([item(section()),dict(item(section()),facility_id="test2")],"test",2,state,Path(tmp)/"state.json",requester=request,sleeper=lambda _:None)
+            self.assertEqual(len(calls),1)
+            self.assertEqual(r["stop_reason"],"http_429")
+            self.assertEqual(len(state["usage"]),1)
 if __name__=="__main__":
     unittest.main()
