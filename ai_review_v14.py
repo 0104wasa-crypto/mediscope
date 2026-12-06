@@ -1,6 +1,5 @@
 """V1.4: bounded Groq review of saved V1.3 evidence, never publishes."""
 import argparse
-import hashlib
 import json
 import os
 import re
@@ -105,7 +104,7 @@ def validate(item,answer):
             return {"status":"unknown","reason":"invalid_section_ids","sections":[]}
         sid=a["id"];seen.add(sid);s=ids[sid]
         status=a.get("status");attr=a.get("attribution");quote=a.get("quote")
-        if status not in STATUSES or attr not in ATTR or not exact(quote,s):
+        if not isinstance(status,str) or not isinstance(attr,str) or status not in STATUSES or attr not in ATTR or not exact(quote,s):
             results.append({"id":sid,"status":"unknown","reason":"unsupported_evidence"});continue
         fq=a.get("facility_quote")
         # Even local name evidence is a candidate, not an independently verified workplace.
@@ -117,6 +116,7 @@ def validate(item,answer):
             role_text=EXCLUDED.sub("",s["heading"]+" "+quote)
             if not PHYS.search(role_text) or PROFILE.search(s["heading"]) or not POS.search(norm(quote)) or CLOSE.search(norm(quote)) or s["role_hint"]!="physician" or s["status_hint"] in ("mixed_status","closed_or_historical"):
                 status="mixed_or_conflicting" if s["status_hint"] in ("mixed_status","closed_or_historical") else "unknown"
+        if status=="requirements_only" and (s["role_hint"]!="physician" or not PHYS.search(EXCLUDED.sub("",s["heading"]+" "+quote))):status="unknown"
         if status=="historical_or_closed" and not (CLOSE.search(norm(quote)) or s["status_hint"] in ("mixed_status","closed_or_historical")):
             status="unknown"
         results.append({"id":sid,"url":s["url"],"status":status,"attribution":attr,"quote":quote,"facility_quote":fq if attr=="facility_specific" else None})
@@ -124,8 +124,8 @@ def validate(item,answer):
     values={x["status"] for x in results}
     if "active_wording" in values and values.intersection({"historical_or_closed","mixed_or_conflicting"}):status="conflicting_physician_evidence"
     elif "active_wording" in values:status="physician_positive_wording_unverified"
+    elif "mixed_or_conflicting" in values or ("requirements_only" in values and "historical_or_closed" in values):status="conflicting_physician_evidence"
     elif "requirements_only" in values:status="physician_requirements_unverified"
-    elif "mixed_or_conflicting" in values:status="conflicting_physician_evidence"
     elif "historical_or_closed" in values:status="historical_or_closed_evidence"
     elif values and values <= {"other_role","trainee","profile_or_navigation"}:status="non_target_evidence_observed"
     else:status="unknown"
