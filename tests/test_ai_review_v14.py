@@ -1,0 +1,67 @@
+import unittest
+from ai_review_v14 import validate, build_queue, request_body, run
+import tempfile
+from pathlib import Path
+
+def section(**kw):
+    return dict({"id":"1","url":"https://example.org/recruit","heading":"医師募集","role_hint":"physician","status_hint":"positive_wording_unverified","identity_hint":"requires_facility_specific_review","quotes":["医師募集","現在募集中","勤務地：みどり病院"]},**kw)
+def item(*sections):
+    return dict(facility_id="test",facility_name="みどり病院",baseline="physician_section_observed_unverified",sections=list(sections),source_incomplete=False)
+def answer(**kw):
+    return dict({"id":"1","status":"active_wording","attribution":"facility_specific","quote":"現在募集中","facility_quote":"勤務地：みどり病院"},**kw)
+class V14Tests(unittest.TestCase):
+    def test_positive_unverified(self):
+        r=validate(item(section()),{"sections":[answer()]})
+        self.assertEqual(r["status"],"physician_positive_wording_unverified")
+        self.assertFalse(r["verified_vacancy"])
+    def test_fabricated_quote(self):
+        r=validate(item(section()),{"sections":[answer(quote="随時募集中")]})
+        self.assertEqual(r["status"],"unknown")
+    def test_cross_section_quote(self):
+        r=validate(item(section(quotes=["医師募集"]),section(id="2")),{"sections":[answer(),answer(id="2")]})
+        self.assertEqual(r["sections"][0]["status"],"unknown")
+    def test_footer_name_not_scope(self):
+        r=validate(item(section(quotes=["現在募集中","みどり病院"])),{"sections":[answer(facility_quote="みどり病院")]})
+        self.assertEqual(r["sections"][0]["attribution"],"unknown")
+    def test_other_role_not_active(self):
+        self.assertEqual(validate(item(section(role_hint="other",heading="看護師募集")),{"sections":[answer()]})["status"],"unknown")
+    def test_historical_conflict(self):
+        r=validate(item(section(status_hint="mixed_status")),{"sections":[answer()]})
+        self.assertEqual(r["status"],"conflicting_physician_evidence")
+    def test_requirements_not_active(self):
+        r=validate(item(section()),{"sections":[answer(status="requirements_only",quote="医師募集")]})
+        self.assertEqual(r["status"],"physician_requirements_unverified")
+    def test_missing_section(self):
+        r=validate(item(section(),section(id="2")),{"sections":[answer()]})
+        self.assertEqual(r["reason"],"missing_sections")
+    def test_duplicate_section(self):
+        r=validate(item(section()),{"sections":[answer(),answer()]})
+        self.assertEqual(r["reason"],"invalid_section_ids")
+    def test_invalid_type(self):
+        self.assertEqual(validate(item(section()),{"sections":[answer(status=[])]})["status"],"unknown")
+    def test_non_target_not_no_vacancy(self):
+        r=validate(item(section()),{"sections":[answer(status="profile_or_navigation",attribution="unknown",quote="医師募集")]})
+        self.assertEqual(r["status"],"non_target_evidence_observed")
+        self.assertFalse(r["verified_vacancy"])
+    def test_no_retry_and_cache(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"state.json"; state={"version":"0.7.1","entries":{},"usage":[]}
+            calls=[]
+            def request(body,key):
+                calls.append(1)
+                return {"sections":[answer()]}, "100", "100000"
+            q=[item(section())]
+            r=run(q,"test",1,state,path,requester=request,sleeper=lambda _:None,clock=lambda:1.0)
+            self.assertEqual(r["calls"],1)
+            r=run(q,"test",1,state,path,requester=request,sleeper=lambda _:None,clock=lambda:2.0)
+            self.assertEqual(r["calls"],0)
+            self.assertEqual(len(calls),1)
+    def test_no_rate_headers_stop(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            s={"version":"0.7.1","entries":{},"usage":[]}
+            r=run([item(section())],"test",1,s,Path(tmp)/"state.json",requester=lambda *_:({"sections":[answer()]},None,None),sleeper=lambda _:None)
+            self.assertEqual(r["stop_reason"],"rate_headers_missing")
+    def test_queue_mismatch(self):
+        with self.assertRaises(ValueError):build_queue([],{},["test"])
+if __name__=="__main__":
+    unittest.main()
