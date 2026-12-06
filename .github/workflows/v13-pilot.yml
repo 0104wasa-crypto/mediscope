@@ -22,7 +22,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: discovery-pilot
+  group: ${{ github.event_name == 'workflow_dispatch' && 'discovery-pilot' || format('v13-ci-{0}', github.ref) }}
   cancel-in-progress: false
 jobs:
   pilot:
