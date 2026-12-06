@@ -4,7 +4,7 @@ const data=JSON.parse($("data").textContent);
 const facilities=data.facilities, byId=new Map(facilities.map(f=>[f.facility_id,f]));
 const TEST=new URLSearchParams(location.search).get("selftest")==="1";
 const states={
- recent_positive_candidate:{label:"医師募集候補（直近）",color:"#18845c",rank:0},
+ previous_positive_candidate:{label:"前回の確認で募集記載あり",color:"#18845c",rank:0},
  needs_review:{label:"要確認",color:"#c78a22",rank:1},
  no_evidence_in_scope:{label:"募集根拠未発見",color:"#407eb1",rank:2},
  unknown_or_unavailable:{label:"情報不足・取得不可",color:"#88939b",rank:3}
@@ -14,14 +14,31 @@ const functions={
  endoscopy_related:"内視鏡関連",endoscopy_exam_named:"内視鏡検査の記載",home_visit_named:"訪問診療の記載",health_check_named:"健診の記載"
 };
 const linkLabels={name_matched_observed:"施設名・採用記載照合済み（自動）",scope_or_content_unconfirmed:"施設帰属・内容要確認",historical_observation_or_candidate:"過去の取得・候補"};
-const jobLabels={recent_positive_candidate:"直近の医師募集候補",historical_or_closed:"過去・終了の記載あり",stale_candidate:"鮮度要確認",needs_review:"要確認"};
+const jobLabels={previous_positive_candidate:"前回の確認で募集記載あり",historical_or_closed:"過去・終了の記載あり",stale_candidate:"鮮度要確認",needs_review:"要確認"};
 const discoveryLabels={pending:"未探索",uninvestigated:"未探索",doctor_candidate:"医師募集候補",recruitment_found:"採用記載あり（医師募集とは限らない）",recruitment_candidate:"採用ページ候補",manual_review:"要確認",not_found:"探索範囲内で未発見",blocked:"アクセス制限等",error:"取得エラー",needs_official_url:"公式HP要調査"};
 const qualityLabels={indexed:"診療科情報あり",partial_review:"診療科情報一部要確認",needs_review:"診療科情報要確認",no_source:"診療科情報なし"};
 const fieldLabels={employment:"雇用形態",specialty:"募集診療科",weekday:"曜日",hours:"勤務時間",pay:"報酬"};
 const prefs=["東京都","神奈川県","埼玉県","千葉県"], types={hospital:"病院",clinic:"診療所"};
 const now=()=>Date.now(), recent=t=>{const x=Date.parse(t);return Number.isFinite(x)&&x<=now()&&now()-x<=7*86400000};
-const state=f=>f.map_evidence_state==="recent_positive_candidate"&&!recent(f.last_checked_at)?"needs_review":(states[f.map_evidence_state]?f.map_evidence_state:"unknown_or_unavailable");
-const jobState=j=>j.evidence_state==="recent_positive_candidate"&&!recent(j.observed_at)?"stale_candidate":j.evidence_state;
+// The default label reflects dated evidence in this monthly snapshot, not today's vacancy.
+const previousPositive=j=>j.evidence_state!=="historical_or_closed"&&
+ (j.last_observation_positive===true||j.evidence_state==="recent_positive_candidate");
+const positiveDate=j=>{const t=Date.parse(j.observed_at);return Number.isFinite(t)&&t<=now()&&previousPositive(j)?t:null};
+const isRecentPositive=j=>positiveDate(j)!==null&&recent(j.observed_at);
+const previousDates=new WeakMap();
+function previousPositiveDate(f){
+ if(!previousDates.has(f)){
+  let latest=null;
+  for(const j of f.jobs||[]){const t=positiveDate(j);if(t!==null&&(latest===null||t>latest))latest=t}
+  previousDates.set(f,latest);
+ }
+ return previousDates.get(f);
+}
+const state=f=>previousPositiveDate(f)!==null?"previous_positive_candidate":
+ (f.map_evidence_state==="recent_positive_candidate"||f.map_evidence_state==="previous_positive_candidate"?"needs_review":
+ (states[f.map_evidence_state]?f.map_evidence_state:"unknown_or_unavailable"));
+const jobState=j=>positiveDate(j)!==null?"previous_positive_candidate":
+ (j.evidence_state==="recent_positive_candidate"?"needs_review":j.evidence_state);
 const date=t=>{const d=new Date(t);return t&&Number.isFinite(d.getTime())?d.toLocaleString("ja-JP",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}):"未確認"};
 const norm=s=>String(s??"").normalize("NFKC").toLowerCase().replace(/\s+/g,"");
 const arr=v=>Array.isArray(v)?v:[];
@@ -89,7 +106,7 @@ function criteria(){
  unknownJob:$("unknownJob").checked,recentOnly:$("jobRecent").checked};
 }
 function jobMatch(j,q){
- if(q.recentOnly&&jobState(j)!=="recent_positive_candidate")return "mismatch";
+ if(q.recentOnly&&!isRecentPositive(j))return "mismatch";
  const checks=[[q.employment?[q.employment]:[],j.employment_labels],[q.jobSpec?[q.jobSpec]:[],j.job_specialty_labels],[q.days,j.weekday_labels]];
  let unknown=false;
  for(const [want,got] of checks){if(!want.length)continue;if(has(got,want))continue;if(!arr(got).length)unknown=true;else return "mismatch"}
@@ -133,7 +150,7 @@ function drawMap(){
  let shown=0;
  for(const c of cells.values()){
    const n=c.rows.length;shown+=n;
-   if(n===1){const f=c.rows[0];const circle=L.circleMarker([f.latitude,f.longitude],{radius:state(f)==="recent_positive_candidate"?7:5,color:"#fff",weight:1.2,fillColor:states[state(f)].color,fillOpacity:.92});circle.bindTooltip(el("span",f.name),{direction:"top"});circle.on("click",()=>openDetail(f,true));circle.addTo(layer)}
+   if(n===1){const f=c.rows[0];const circle=L.circleMarker([f.latitude,f.longitude],{radius:state(f)==="previous_positive_candidate"?7:5,color:"#fff",weight:1.2,fillColor:states[state(f)].color,fillOpacity:.92});circle.bindTooltip(el("span",f.name+(previousPositiveDate(f)===null?"":"｜"+states[state(f)].label+"（"+date(previousPositiveDate(f))+" JST）")),{direction:"top"});circle.on("click",()=>openDetail(f,true));circle.addTo(layer)}
    else{
       const size=n>=100?36:n>=10?30:24,icon=L.divIcon({className:"cluster",html:String(n),iconSize:[size,size]});
       const marker=L.marker([c.lat/n,c.lng/n],{icon,keyboard:true,title:n+"施設"});
@@ -196,6 +213,7 @@ function renderList(){
  for(const x of visible.slice(pageNo*pageSize,(pageNo+1)*pageSize)){
    const f=x.f,r=el("article",undefined,"result-row");r.dataset.id=f.facility_id;if(f.facility_id===selectedId)r.classList.add("selected");
    const btn=el("button",f.name);btn.type="button";r.append(btn,el("div",types[f.facility_type]+"｜"+f.address,"muted"),labelState(state(f)));
+   const confirmed=previousPositiveDate(f);if(confirmed!==null)r.append(el("div","募集記載の確認日："+date(confirmed)+" JST","muted"));
    const tags=el("div",undefined,"row-tags");
    for(const t of arr(f.specialty_labels).slice(0,5))tags.append(el("span",t));
    if(arr(f.specialty_labels).length>5)tags.append(el("span","+"+(f.specialty_labels.length-5)));
@@ -212,7 +230,7 @@ function urlRow(s,label,url,info){const r=el("div",undefined,"linkrow");r.append
 function openDetail(f,pan){
  selectedId=f.facility_id;$("detailTitle").textContent=f.name;$("detailSub").textContent=types[f.facility_type]+"｜"+f.prefecture;
  const body=$("detailBody");body.replaceChildren();
- let s=section(body,"施設情報");s.append(labelState(state(f)));para(s,"住所",f.address);para(s,"電話",f.phone);para(s,"電話情報の出典日",f.phone_source_date);para(s,"施設データ基準日",f.source_snapshot);para(s,"最終探索日時（JST）",date(f.last_checked_at));para(s,"探索状態",discoveryLabels[f.discovery_status]||f.discovery_status);if(!validCoord(f))s.append(el("p","座標未取得のためマップには表示されません。","notice"));
+ let s=section(body,"施設情報");s.append(labelState(state(f)));if(previousPositiveDate(f)!==null)para(s,"募集記載の確認日（JST）",date(previousPositiveDate(f)));para(s,"住所",f.address);para(s,"電話",f.phone);para(s,"電話情報の出典日",f.phone_source_date);para(s,"施設データ基準日",f.source_snapshot);para(s,"最終探索日時（JST）",date(f.last_checked_at));para(s,"探索状態",discoveryLabels[f.discovery_status]||f.discovery_status);if(!validCoord(f))s.append(el("p","座標未取得のためマップには表示されません。","notice"));
  s=section(body,"診療科・診療機能");para(s,"標榜診療科",arr(f.specialty_labels).join("、"));para(s,"診療科品質",qualityLabels[f.quality_status]||f.quality_status);para(s,"診療科情報の出典日",f.specialty_source_date);para(s,"診療機能の関連記載",arr(f.function_candidate_keys).map(k=>functions[k]||k).join("、"));s.append(el("p","診療機能の実施有無は未確認。施設の診療科は求人の募集診療科とは別です。","notice"));if(f.unresolved_labels.length)para(s,"要確認の原文",f.unresolved_labels.join("／"));const raw=el("details");raw.append(el("summary","元の診療科記載"),el("p",f.raw_specialty_labels.join("／")||"なし","muted"));s.append(raw);
  s=section(body,"公式HP・採用情報");
  const homes=new Set();
@@ -222,10 +240,10 @@ function openDetail(f,pan){
  if(f.links.length){for(const r of f.links)urlRow(s,linkLabels[r.link_status]||"採用関連候補",r.url,"取得 "+date(r.observed_at)+" JST｜募集継続は公式ページで確認")}
  else s.append(el("p","採用ページは未特定です。求人がないという意味ではありません。","muted"));
  if(f.leads.length){const d=el("details");d.append(el("summary","未確認リンク・追加調査候補（"+nf(f.leads.length)+"件）"));for(const r of f.leads)urlRow(d,"未確認の調査候補",r.url,date(r.observed_at)+"｜"+r.reason);s.append(d)}
- s=section(body,"医師募集の記載");s.append(el("p","募集中の保証はありません。同じ求人の複数記載を含む可能性があります。空欄は未確認。紹介会社の利用可否も別途確認してください。","notice"));
- const js=f.jobs.slice().sort((a,b)=>Number(jobState(b)==="recent_positive_candidate")-Number(jobState(a)==="recent_positive_candidate"));
+ s=section(body,"医師募集の記載");s.append(el("p","表示は前回の公式ページ確認時点です。現在の募集・空き枠は公式ページでご確認ください。","notice"));
+ const js=f.jobs.slice().sort((a,b)=>(positiveDate(b)??0)-(positiveDate(a)??0));
  if(!js.length)s.append(el("p","医師募集の根拠は未取得。","muted"));
- for(const j of js){const d=el("details");if(jobState(j)==="recent_positive_candidate")d.open=true;const matchLabel=lastFilter&&(lastFilter.employment||lastFilter.jobSpec||lastFilter.days.length||lastFilter.recentOnly)? "｜条件："+({match:"一致記載",unknown:"要確認",mismatch:"不一致"}[jobMatch(j,lastFilter)]):"";d.append(el("summary",(jobLabels[jobState(j)]||"要確認")+matchLabel+"｜"+(j.anchor||"医師募集")),el("p","取得 "+date(j.observed_at)+" JST","muted"),link(j.url,"出典ページを開く"));if(j.status_quote)d.append(el("p",j.status_quote,"quote"));for(const [k,label] of Object.entries(fieldLabels)){const vals=arr(j.fields?.[k]);if(!vals.length)continue;d.append(el("p",label));for(const v of vals){d.append(el("p",String(v.value||"")+"｜根拠："+String(v.quote||"未確認"),"quote"))}}for(const q of arr(j.agency_refusal_quotes))d.append(el("p","紹介会社に関する記載（原文確認）："+(typeof q==="string"?q:JSON.stringify(q)),"quote"));s.append(d)}
+ for(const j of js){const d=el("details");if(isRecentPositive(j))d.open=true;const matchLabel=lastFilter&&(lastFilter.employment||lastFilter.jobSpec||lastFilter.days.length||lastFilter.recentOnly)? "｜条件："+({match:"一致記載",unknown:"要確認",mismatch:"不一致"}[jobMatch(j,lastFilter)]):"";d.append(el("summary",(jobLabels[jobState(j)]||"要確認")+matchLabel+"｜"+(j.anchor||"医師募集")),el("p","公式ページの確認日："+date(j.observed_at)+" JST","muted"),link(j.url,"出典ページを開く"));if(j.status_quote)d.append(el("p",j.status_quote,"quote"));for(const [k,label] of Object.entries(fieldLabels)){const vals=arr(j.fields?.[k]);if(!vals.length)continue;d.append(el("p",label));for(const v of vals){d.append(el("p",String(v.value||"")+"｜根拠："+String(v.quote||"未確認"),"quote"))}}for(const q of arr(j.agency_refusal_quotes))d.append(el("p","紹介会社に関する記載（原文確認）："+(typeof q==="string"?q:JSON.stringify(q)),"quote"));s.append(d)}
  $("detail").classList.add("open");$("detail").setAttribute("aria-hidden","false");$("detail").scrollTop=0;$("closeDetail").focus();
  if(pan&&map&&validCoord(f)&&(!mobile.matches||currentView==="map"))map.setView([f.latitude,f.longitude],Math.max(15,map.getZoom()));renderList();
 }

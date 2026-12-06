@@ -1,5 +1,5 @@
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from copy import deepcopy
 import monthly_refresh as m
 
@@ -25,17 +25,25 @@ class RefreshTests(unittest.TestCase):
         f=m.overlay(facility(),row(r,r),set(),NOW)
         self.assertEqual(f["map_evidence_state"],"recent_positive_candidate")
         self.assertEqual(f["jobs"][0]["evidence_state"],"recent_positive_candidate")
+    def test_aged_verified_observation_survives_monthly_publication(self):
+        r=result()
+        f=m.overlay(facility(),row(r,r),set(),NOW+timedelta(days=20))
+        self.assertEqual(f["jobs"][0]["evidence_state"],"stale_candidate")
+        self.assertTrue(f["jobs"][0]["last_observation_positive"])
+        self.assertEqual(f["jobs"][0]["observed_at"],STAMP)
     def test_failure_preserves_evidence_not_fresh(self):
         old=result()
         attempt=dict(old,status="blocked",checked_at="2026-12-06T13:00:00+00:00")
         f=m.overlay(facility(),row(attempt,old),set(),NOW)
         self.assertEqual(f["map_evidence_state"],"needs_review")
         self.assertEqual(f["jobs"][0]["evidence_state"],"needs_review")
+        self.assertFalse(f["jobs"][0]["last_observation_positive"])
         self.assertEqual(f["jobs"][0]["observed_at"],STAMP)
     def test_explicit_closure_not_positive(self):
         r=result("recruitment_found","historical_or_closed")
         f=m.overlay(facility(),row(r,r),set(),NOW)
         self.assertEqual(f["jobs"][0]["evidence_state"],"historical_or_closed")
+        self.assertFalse(f["jobs"][0]["last_observation_positive"])
         self.assertNotEqual(f["map_evidence_state"],"recent_positive_candidate")
     def test_old_candidate_on_unvisited_page_remains_stale(self):
         f=facility()
