@@ -35,6 +35,7 @@ def name_match(name,text):
     return next((n for n in candidates if len(n)>=4 and n in text),None)
 class Deferred(Exception): pass
 class Fetcher:
+    page_factory=None
     def __init__(self,api,denied,root,deadline):
         self.api=api; self.denied=denied; self.root=root; self.deadline=deadline
         self.requests=0; self.robots={}
@@ -93,7 +94,7 @@ class Fetcher:
                 url=discover.normalize_url(urljoin(url,headers["Location"])); continue
             if status!=200: raise Deferred("HTTP "+str(status))
             if "html" not in headers.get_content_type(): raise Deferred("non_html_manual_only")
-            page=discover.Page(discover.decode(body,headers))
+            page=(self.page_factory or discover.Page)(discover.decode(body,headers))
             if discover.DENY.search(page.all_text): self.stop_host(url,"possible_usage_restriction")
             return url,page
         raise Deferred("redirect_limit")
