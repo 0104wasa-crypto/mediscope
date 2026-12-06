@@ -41,7 +41,9 @@ jobs:
       - name: Offline regression checks
         run: |
           python3 -m py_compile monthly_refresh.py clinic_discovery.py trial_web.py
-          python3 -m unittest discover -s tests -v
+          for pattern in 'test_monthly*.py' 'test_clinic*.py' 'test_hospital*.py' 'test_map*.py' 'test_trial*.py'; do
+            python3 -m unittest discover -s tests -p "$pattern" -v
+          done
       - name: Report due queue without site access
         if: github.event_name == 'workflow_dispatch' && inputs.mode == 'report'
         env:
