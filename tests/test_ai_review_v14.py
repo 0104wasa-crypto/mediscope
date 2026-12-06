@@ -63,5 +63,18 @@ class V14Tests(unittest.TestCase):
             self.assertEqual(r["stop_reason"],"rate_headers_missing")
     def test_queue_mismatch(self):
         with self.assertRaises(ValueError):build_queue([],{},["test"])
+    def test_nurse_closure_not_physician_conflict(self):
+        n=section(id="2",heading="看護師募集",role_hint="other",status_hint="closed_or_historical",quotes=["看護師募集","現在募集しておりません"])
+        r=validate(item(section(),n),{"sections":[answer(),answer(id="2",status="historical_or_closed",quote="現在募集しておりません",attribution="unknown")]})
+        self.assertEqual(r["status"],"physician_positive_wording_unverified")
+        self.assertEqual(r["sections"][1]["status"],"historical_or_closed")
+    def test_only_other_role_closure(self):
+        n=section(heading="看護師募集",role_hint="other",status_hint="closed_or_historical",quotes=["現在募集しておりません"])
+        r=validate(item(n),{"sections":[answer(status="historical_or_closed",quote="現在募集しておりません",attribution="unknown")]})
+        self.assertEqual(r["status"],"non_target_evidence_observed")
+    def test_physician_closure_still_conflict(self):
+        n=section(id="2",heading="非常勤医師募集",status_hint="closed_or_historical",quotes=["非常勤医師募集","現在募集しておりません"])
+        r=validate(item(section(),n),{"sections":[answer(),answer(id="2",status="historical_or_closed",quote="現在募集しておりません",attribution="unknown")]})
+        self.assertEqual(r["status"],"conflicting_physician_evidence")
 if __name__=="__main__":
     unittest.main()

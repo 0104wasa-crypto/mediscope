@@ -121,7 +121,26 @@ def validate(item,answer):
             status="unknown"
         results.append({"id":sid,"url":s["url"],"status":status,"attribution":attr,"quote":quote,"facility_quote":fq if attr=="facility_specific" else None})
     if seen!=set(ids):return {"status":"unknown","reason":"missing_sections","sections":results}
-    values={x["status"] for x in results}
+    return aggregate(item,results)
+
+def aggregate(item,results):
+    """Aggregate physician evidence separately from other occupations.
+    Preserve the original section decision, including other-role closure.
+    Never interpret a closed nurse job as a physician vacancy conflict.
+    """
+    ids={s["id"]:s for s in item["sections"]}
+    if len(results)!=len(ids) or {s.get("id") for s in results}!=set(ids):
+        return {"status":"unknown","reason":"missing_sections","sections":results}
+    values=set()
+    details=[]
+    for r in results:
+        hint=ids[r["id"]]["role_hint"]
+        status=r["status"]
+        details.append(dict(r,role_hint=hint))
+        if hint=="other" and status in {"historical_or_closed","mixed_or_conflicting"}:
+            values.add("other_role")
+        else:
+            values.add(status)
     if "active_wording" in values and values.intersection({"historical_or_closed","mixed_or_conflicting"}):status="conflicting_physician_evidence"
     elif "active_wording" in values:status="physician_positive_wording_unverified"
     elif "mixed_or_conflicting" in values or ("requirements_only" in values and "historical_or_closed" in values):status="conflicting_physician_evidence"
@@ -129,7 +148,7 @@ def validate(item,answer):
     elif "historical_or_closed" in values:status="historical_or_closed_evidence"
     elif values and values <= {"other_role","trainee","profile_or_navigation"}:status="non_target_evidence_observed"
     else:status="unknown"
-    return {"status":status,"sections":results,"source_incomplete":item["source_incomplete"],"verified_vacancy":False}
+    return {"status":status,"sections":details,"source_incomplete":item["source_incomplete"],"verified_vacancy":False}
 
 def run(queue,key,limit,state,path,requester=groq.request_once,sleeper=time.sleep,clock=time.time):
     if not 1<=limit<=MAX_CALLS:raise ValueError("invalid call limit")
@@ -139,7 +158,14 @@ def run(queue,key,limit,state,path,requester=groq.request_once,sleeper=time.slee
         body=request_body(item)
         fid=state_io.fingerprint(dict(item,prompt_version=PROMPT_VERSION),body)
         if fid in state["entries"]:
-            out.append(dict(state["entries"][fid]["result"],cache_hit=True));continue
+            previous=state["entries"][fid]["result"]
+            # Existing V1.4 cached section evidence can be replayed without
+            # another paid/free API request; prompt and fingerprint are unchanged.
+            updated=aggregate(item,previous["sections"]) if not previous.get("reason") and isinstance(previous.get("sections"),list) else previous
+            result=dict(updated,facility_id=item["facility_id"],baseline=item["baseline"])
+            out.append(dict(result,cache_hit=True))
+            state["entries"][fid]["result"]=result
+            continue
         charge=len(json.dumps(body,ensure_ascii=False).encode())+MAX_OUTPUT+512
         if calls>=limit:stop="call_cap";break
         if used+charge>MAX_BUDGET:stop="run_budget_cap";break
