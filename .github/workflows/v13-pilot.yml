@@ -1,0 +1,56 @@
+name: Mediscope v1.3 structured pilot
+on:
+  pull_request:
+    paths:
+      - 'structured_evidence_v13.py'
+      - 'pilot_v13.py'
+      - 'clinic_discovery.py'
+      - 'hospital_live_review.py'
+      - 'validation/v12_*'
+      - 'tests/test_structured_evidence_v13.py'
+      - '.github/workflows/v13-pilot.yml'
+  workflow_dispatch:
+    inputs:
+      limit:
+        type: choice
+        options: ['12', '60']
+        default: '12'
+      free_confirmed:
+        type: boolean
+        default: false
+        description: Remaining free allowance checked and paid overage disabled
+permissions:
+  contents: read
+concurrency:
+  group: discovery-pilot
+  cancel-in-progress: false
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and offline regression tests
+        run: |
+          python3 -m py_compile structured_evidence_v13.py pilot_v13.py clinic_discovery.py
+          for pattern in 'test_structured_evidence_v13.py' 'test_evidence_review_v12.py' 'test_clinic*.py' 'test_hospital*.py' 'test_monthly*.py' 'test_map*.py' 'test_trial*.py'; do
+            python3 -m unittest discover -s tests -p "$pattern" -v
+          done
+      - name: Require free confirmation
+        if: github.event_name == 'workflow_dispatch' && !inputs.free_confirmed
+        run: exit 1
+      - name: Live bounded pilot without publication
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        env:
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          V13_FREE_CONFIRMED: 'yes'
+          LIMIT: ${{ inputs.limit }}
+        run: python3 pilot_v13.py --limit "$LIMIT" --minutes 40
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'workflow_dispatch'
+        with:
+          name: v13-structured-pilot
+          path: v13_pilot_report/
+          retention-days: 14
+          if-no-files-found: ignore
