@@ -154,6 +154,8 @@ def run(queue,key,limit,state,path,requester=groq.request_once,sleeper=time.slee
     if not 1<=limit<=MAX_CALLS:raise ValueError("invalid call limit")
     state_io.prune(state,clock())
     out=[];calls=0;used=0;stop=None
+    rate={"remaining_requests":None,"remaining_tokens":None}
+    minute_cooldowns=0
     for item in queue:
         body=request_body(item)
         fid=state_io.fingerprint(dict(item,prompt_version=PROMPT_VERSION),body)
@@ -169,7 +171,10 @@ def run(queue,key,limit,state,path,requester=groq.request_once,sleeper=time.slee
         charge=len(json.dumps(body,ensure_ascii=False).encode())+MAX_OUTPUT+512
         if calls>=limit:stop="call_cap";break
         if used+charge>MAX_BUDGET:stop="run_budget_cap";break
-        if calls:sleeper(60)
+        if calls:
+            # Groq remaining-tokens is TPM, not a daily allowance. Pace every
+            # fresh call beyond a full minute; do not retry a rejected call.
+            sleeper(65)
         if not state_io.reserve(state,path,charge,clock()):stop="rolling_daily_budget";break
         used+=charge;calls+=1
         try:
@@ -192,10 +197,17 @@ def run(queue,key,limit,state,path,requester=groq.request_once,sleeper=time.slee
             state_io.save_state(path,state)
         try:
             if remaining is None or tokens is None:stop="rate_headers_missing";break
-            if int(remaining)<=1 or int(tokens)<6000:stop="provider_remaining_low";break
+            rate={"remaining_requests":int(remaining),"remaining_tokens":int(tokens)}
+            if min(rate.values())<0:stop="invalid_rate_headers";break
+            if rate["remaining_requests"]<=1:stop="provider_daily_requests_low";break
+            if rate["remaining_tokens"]<6000:minute_cooldowns+=1
+            # For a low TPM reading, the next fresh call still waits 65s.
+            # All local rolling daily/call/budget guards and 429 stops remain.
         except (ValueError,TypeError):stop="invalid_rate_headers";break
     state_io.save_state(path,state)
     return {"model":groq.MODEL,"queue_size":len(queue),"calls":calls,"estimated_budget_used":used,"stop_reason":stop,
+            "provider_remaining":rate,"low_minute_token_readings":minute_cooldowns,
+            "cache_hits":sum(bool(x.get("cache_hit")) for x in out),
             "results":out,"review_counts":dict(Counter(x["status"] for x in out)),"published":False,"independent_accuracy_verified":False}
 
 def main():
