@@ -1,0 +1,75 @@
+name: Mediscope monthly rolling refresh
+on:
+  pull_request:
+    paths:
+      - 'monthly_refresh.py'
+      - 'monthly_refresh_v11_schema.sql'
+      - 'tests/test_monthly_refresh.py'
+      - 'clinic_discovery.py'
+      - 'trial_web.py'
+      - '.github/workflows/monthly-refresh.yml'
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [report, scan, publish]
+        default: report
+      limit:
+        description: Maximum facilities (use 10 for first pilot)
+        type: choice
+        options: ['10', '100', '20000']
+        default: '10'
+      free_confirmed:
+        description: Remaining free minutes checked and paid overage disabled
+        type: boolean
+        default: false
+  schedule:
+    - cron: '17 18 * * *'
+    - cron: '47 19 1 * *'
+permissions:
+  contents: read
+concurrency:
+  group: discovery-pilot
+  cancel-in-progress: false
+jobs:
+  refresh:
+    if: github.event_name != 'schedule' || vars.MEDISCOPE_MONTHLY_ENABLED == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Offline regression checks
+        run: |
+          python3 -m py_compile monthly_refresh.py clinic_discovery.py trial_web.py
+          python3 -m unittest discover -s tests -v
+      - name: Report due queue without site access
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'report'
+        env:
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python3 monthly_refresh.py --mode report
+      - name: Require confirmed free allowance for manual writes
+        if: github.event_name == 'workflow_dispatch' && inputs.mode != 'report' && !inputs.free_confirmed
+        run: exit 1
+      - name: Recheck due facilities
+        if: (github.event_name == 'schedule' && github.event.schedule == '17 18 * * *') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'scan' && inputs.free_confirmed)
+        env:
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          MONTHLY_FREE_CONFIRMED: 'yes'
+          LIMIT: ${{ inputs.limit || '20000' }}
+        run: python3 monthly_refresh.py --mode scan --minutes 40 --limit "$LIMIT"
+      - name: Publish private snapshot
+        if: (github.event_name == 'schedule' && github.event.schedule == '47 19 1 * *') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'publish' && inputs.free_confirmed)
+        env:
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          MONTHLY_FREE_CONFIRMED: 'yes'
+        run: python3 monthly_refresh.py --mode publish
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: monthly-refresh-summary
+          path: monthly_refresh_summary.json
+          if-no-files-found: ignore
+          retention-days: 30
