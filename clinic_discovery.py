@@ -71,7 +71,7 @@ def page_record(url,page,facility_name,link,checked):
             "historical_quotes":p["historical_quotes"],"deadline_expired_quotes":p["deadline_expired_quotes"],
             "agency_refusal_quotes":p["agency_refusal_quotes"],"checked_at":checked.isoformat(),
             "verification":"official_host_page_observed_not_employer_confirmed"}
-def process(api,q,denied,deadline,fetcher=live.Fetcher,facility_types=('clinic',),seed_urls=(),page_parser=page_record):
+def process(api,q,denied,deadline,fetcher=live.Fetcher,facility_types=('clinic',),seed_urls=(),page_parser=page_record,homepage_match=None):
     f=q["facilities"]; root=q.get("input_url")
     result={"facility_id":q["facility_id"],"official_url":None,"official_status":"uninvestigated",
             "status":"manual_review","checked_at":live.now().isoformat(),"reason":None,"recruitment_pages":[],"manual_leads":[],"requests":0}
@@ -95,12 +95,12 @@ def process(api,q,denied,deadline,fetcher=live.Fetcher,facility_types=('clinic',
         return final,page
     try:
         home,page=get(root)
-        if not live.name_match(f["name"],page.all_text):
+        if not (homepage_match(f,page) if homepage_match is not None else live.name_match(f["name"],page.all_text)):
             result["official_status"]="uncertain"
             lead({"url":home},"homepage_facility_attribution_uncertain")
             return done("manual_review","homepage_facility_attribution_uncertain")
         result["official_url"]=home
-        result["official_status"]="verified_name_match"
+        result["official_status"]="verified_name_match" if live.name_match(f["name"],page.all_text) else "contact_match_candidate"
         terms=[]
         for href,label in page.links:
             if TERMS.search(norm(label)):
