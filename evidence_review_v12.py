@@ -1,6 +1,5 @@
 """V1.2 conservative evidence review, no network or DB mutations."""
 import re
-from collections import Counter
 import hospital_review as h
 
 OTHER_ROLE = re.compile(r"看護師|准看護師|医療事務|受付スタッフ|薬剤師|理学療法士|作業療法士|臨床工学技士|臨床検査技師|放射線技師|看護助手|歯科医師|研修医|専攻医|介護職")
@@ -30,7 +29,7 @@ def review_saved(row, pages, leads):
         return result("physician_possible", "positive_page_requires_job_identity_review", positive)
     if blocks:
         return result("physician_possible", "physician_block_needs_review", matched)
-    if closed and not leads and len(matched)==len(pages):
+    if closed and not leads and len(matched)==len(pages) and all((p.get("page_status") or p.get("status")) == "historical_or_closed" for p in matched):
         return result("physician_history", "explicit_historical_or_closed_in_observed_scope", closed)
     if leads or len(matched)!=len(pages):
         return result("discovery_incomplete", "unresolved_links_or_facility_scope")
