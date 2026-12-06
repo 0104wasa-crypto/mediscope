@@ -37,7 +37,7 @@ def review_saved(row, pages, leads):
         other = []
         for p in matched:
             quotes = p.get("recruitment_evidence", [])
-            if any(OTHER_ROLE.search(q) and OTHER_HIRING.search(q) and not PHYSICIAN.search(OTHER_ROLE.sub("", q)) for q in quotes):
+            if any(OTHER_ROLE.search(q) and OTHER_HIRING.search(q) for q in quotes) and not any(PHYSICIAN.search(OTHER_ROLE.sub("", q)) for q in quotes):
                 other.append(p)
         if len(other)==len(matched):
             return result("other_roles_observed", "other_role_evidence_only_in_saved_scope", other)
