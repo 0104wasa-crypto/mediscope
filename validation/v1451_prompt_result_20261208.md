@@ -1,0 +1,14 @@
+# V1.4.5.1 prompt pilot — 2026-12-08 JST
+Run 47944104488: https://github.com/0104wasa-crypto/mediscope/actions/runs/47944104488
+Frozen cohort 12 facilities / 46 supplied sections; 12 API calls, 11 complete structural responses, 43 returned sections, 23 candidate records (not unique verified jobs), 1 JSON generation failure. 148 offline tests passed. No publication. Development checks 10 pass / 6 fail / 1 not evaluated. 10/16=62.5% among evaluated, 10/17=58.8% including unassessed. These targeted checks are not independent accuracy, nor directly comparable to V1.4.3 facility-level outcomes.
+Candidate status: 11 open_wording, 2 conditional_open, 4 closed, 6 unknown. All 23 workplace attributions unknown. Issues: workplace_not_supported 17, unsupported_workplace 16, invalid_kind_evidence 7, open_wording_not_supported 5, bad_refs 3, unsupported_employment 2, historical_date_not_supported 1 (counts overlap).
+## Failed checks and observed evidence
+- Ginza Mainichi Clinic: JSON generation failed; old September 2022 wording and explicit workplace present. No result.
+- Kanade ENT section 4: interview classified unknown due invalid kind evidence.
+- Angel Clinic section 1: physician/obstetrics part-time row says ご応募可能です; job discarded due bad_refs. Raw failed model response not retained; exact cause of invalid reference unknown.
+- Mutou pediatric clinic section 2: explicit 非常勤医師の方は現在募集しておりません incorrectly labeled non_target, though closure of a physician role is still physician evidence.
+- Tokyo Takanawa Hospital section 3: detailed multispecialty requirements, no clear active wording; open claim cited only heading, downgraded to unknown. Do not infer employment from hours or application contact from workplace.
+- National Rehabilitation Center Hospital section 4: explicit application deadline 令和8年8月3日; candidate discarded due bad_refs. Exact bad reference type unknown.
+- Minamino Hospital section 1: named workplace 永生病院 correctly extracted, attribution unknown after validation. Preserve explicit conflicting workplace; match target against independently verified master/aliases. Raw model attribution before validation not retained.
+## Next design
+Use short one-job/local-section bundles with stable explicit evidence identifiers, distinguish job role from status, require closure and date evidence, use null for absent fields and empty refs only for absent optional fields. Avoid redundant citations and overly complex output. Preserve raw structured AI answers privately for diagnostics; never expose credentials/provider raw errors. Python derives dates, literal field support, and workplace comparisons; Muse instructions replicate these checks. Compare same-source changes before fuller input, then reasoning/output variants as separate experiments. Avoid forcing unknown into negative classes. Validate on independent held-out facilities and Muse before finalizing. No Mediscope production AI API.
