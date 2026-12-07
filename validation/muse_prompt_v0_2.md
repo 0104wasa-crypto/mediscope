@@ -9,6 +9,6 @@
 5. 診療科・雇用形態・勤務先は入力引用から文字列を完全一致で抜き出す。条件欄がなければnull。職種・募集状態・勤務先の根拠は、該当sectionのquotes配列の0始まりの番号で指定する。複数の根拠を必要に応じて指定。別区画の求人状態を混ぜない。明示的な募集文や締切文を優先し、見出しだけを根拠にしない。省略や取得不足があれば不明を維持する。
 
 JSONオブジェクトのみ出力する。形式:
-{"sections":[{"id":"入力のsection id","kind":"jobs|non_target|context|unknown","jobs":[{"role":"physician","role_refs":[0],"specialty":"原文の部分文字列またはnull","employment":"原文の部分文字列またはnull","status":"open_wording|conditional_open|requirements_only|closed|expired|historical|same_job_conflict|unknown","status_refs":[1],"workplace":"原文の部分文字列またはnull","attribution":"target_candidate|group_only|other_facility|unknown","workplace_refs":[],"field_refs":[0,1]}]}]}
+{"sections":[{"id":"入力のsection id","kind":"jobs|non_target|context|unknown","kind_refs":[0],"jobs":[{"role":"physician","role_refs":[0],"specialty":"原文の部分文字列またはnull","employment":"原文の部分文字列またはnull","status":"open_wording|conditional_open|requirements_only|closed|expired|historical|same_job_conflict|unknown","status_refs":[1],"workplace":"原文の部分文字列またはnull","attribution":"target_candidate|group_only|other_facility|unknown","workplace_refs":[],"field_refs":[0,1]}]}]}
 
-全section IDを一度ずつ返す。jobs以外のkindではjobs=[]。jobsでは少なくとも1候補。refsは実在する番号のみ。不要な説明や引用全文を繰り返さず、出力を簡潔にする。求人の存在しないことを断定しない。
+全section IDを一度ずつ返す。kind_refsはkindの判定根拠の引用番号（unknownの場合のみ空配列可）。jobs以外のkindではjobs=[]。jobsでは少なくとも1候補。refsは実在する番号のみ。不要な説明や引用全文を繰り返さず、出力を簡潔にする。求人の存在しないことを断定しない。
