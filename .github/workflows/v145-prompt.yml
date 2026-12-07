@@ -1,0 +1,104 @@
+name: Mediscope v1.4.5 portable prompt pilot
+on:
+  pull_request:
+    paths:
+      - 'ai_job_prompt_v145.py'
+      - 'tests/test_ai_job_prompt_v145.py'
+      - 'validation/muse_prompt_v0_2.md'
+      - 'validation/evaluate_v145.py'
+      - '.github/workflows/v145-prompt.yml'
+  workflow_dispatch:
+    inputs:
+      call_limit:
+        type: choice
+        options: ['1', '5', '12']
+        default: '12'
+      resume_run_id:
+        description: Previous v1.4.5 run ID (0 for first run; original v1.4.3 checkpoint is restored)
+        type: string
+        default: '0'
+      override_local_token_budget:
+        description: Waive only self-imposed token caps for this development pilot
+        type: boolean
+        default: false
+      free_confirmed:
+        description: Confirm Groq Free plan and GitHub free allowance, with paid overage disabled
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && 'discovery-pilot' || format('v145-ci-{0}', github.ref) }}
+  cancel-in-progress: false
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Offline regression tests
+        run: |
+          python3 -m py_compile ai_job_prompt_v145.py validation/evaluate_v145.py
+          for pattern in 'test_ai_job_prompt_v145.py' 'test_ai_review_v14.py' 'test_structured_evidence_v13.py' 'test_evidence_review_v12.py' 'test_clinic*.py' 'test_hospital*.py' 'test_monthly*.py' 'test_map*.py' 'test_trial*.py'; do
+            python3 -m unittest discover -s tests -p "$pattern" -v
+          done
+      - name: Validate manual opt-in
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          CONFIRMED: ${{ inputs.free_confirmed }}
+          RESUME: ${{ inputs.resume_run_id }}
+          PLAN: ${{ vars.GROQ_FREE_PLAN_CONFIRMED }}
+        run: python3 -c 'import os,re; assert os.environ["CONFIRMED"]=="true" and os.environ["PLAN"]=="yes"; assert re.fullmatch(r"[0-9]{1,20}",os.environ["RESUME"])'
+      - name: Download frozen completed v1.4.3 evidence and answers
+        uses: actions/download-artifact@v4
+        with:
+          name: v14-ai-report
+          run-id: '47938288274'
+          github-token: ${{ github.token }}
+          path: baseline
+      - name: Build comparison queue without AI calls
+        run: python3 ai_job_prompt_v145.py --prepare-only
+      - name: Restore original usage checkpoint
+        if: github.event_name == 'workflow_dispatch' && inputs.resume_run_id == '0'
+        run: python3 -c 'from audit_state import restore_state; restore_state("baseline","checkpoint/audit_state.json")'
+      - name: Download prior v1.4.5 checkpoint
+        if: github.event_name == 'workflow_dispatch' && inputs.resume_run_id != '0'
+        uses: actions/download-artifact@v4
+        with:
+          name: v145-prompt-report
+          run-id: ${{ inputs.resume_run_id }}
+          github-token: ${{ github.token }}
+          path: restored
+      - name: Restore previous v1.4.5 checkpoint
+        if: github.event_name == 'workflow_dispatch' && inputs.resume_run_id != '0'
+        run: python3 -c 'from audit_state import restore_state; restore_state("restored","checkpoint/audit_state.json")'
+      - name: Install existing Groq SDK
+        if: github.event_name == 'workflow_dispatch'
+        run: python3 -m pip install -r requirements-ai.txt
+      - name: Run development prompt comparison
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GROQ_FREE_PLAN_CONFIRMED: ${{ vars.GROQ_FREE_PLAN_CONFIRMED }}
+          V145_FREE_CONFIRMED: 'yes'
+          LIMIT: ${{ inputs.call_limit }}
+          OVERRIDE: ${{ inputs.override_local_token_budget }}
+        run: |
+          args=()
+          if [ "$OVERRIDE" = true ]; then args+=(--override-local-token-budget); fi
+          python3 ai_job_prompt_v145.py --limit "$LIMIT" "${args[@]}"
+      - name: Score development checks (not independent truth)
+        if: always() && github.event_name == 'workflow_dispatch'
+        run: |
+          if [ -f v145_report/results.json ]; then python3 validation/evaluate_v145.py; fi
+      - name: Save private comparison and checkpoint
+        if: always() && github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: v145-prompt-report
+          path: |
+            v145_report/
+            checkpoint/audit_state.json
+          if-no-files-found: ignore
+          retention-days: 14
