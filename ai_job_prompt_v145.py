@@ -163,7 +163,14 @@ def run(queue,prompt,key,state,path,limit,override=False,requester=groq_audit.re
                 raw,remaining,tokens=requester(request,key)
                 result=validate(item,raw)
             except HTTPError as e:
-                stop="http_"+str(e.code);result={"error":stop,"diagnostic":groq_audit.safe_http_diagnostic(e),"sections":[]}
+                diagnostic=groq_audit.safe_http_diagnostic(e)
+                if e.code==400 and diagnostic["category"]=="json_generation_failed":
+                    # A single unparseable model response must not discard the rest
+                    # of the experiment. No automatic retry or fabricated answer.
+                    result={"error":"json_generation_failed","diagnostic":diagnostic,"sections":[]}
+                    results.append(dict(result,facility_id=item["facility_id"],baseline=entry["baseline"],summary=summarize(result)))
+                    continue
+                stop="http_"+str(e.code);result={"error":stop,"diagnostic":diagnostic,"sections":[]}
             except Exception:
                 stop="provider_error";result={"error":stop,"sections":[]}
             if not stop:
@@ -183,6 +190,8 @@ def run(queue,prompt,key,state,path,limit,override=False,requester=groq_audit.re
     audit_state.save_state(path,state)
     return {"cohort_size":len(queue),"calls":calls,"estimated_budget_used":used,"stop_reason":stop,"provider_remaining":rate,
             "cache_hits":sum(bool(r.get("cache_hit")) for r in results),"complete_responses":sum(not r.get("error") for r in results),
+            "response_errors":dict(Counter(r["error"] for r in results if r.get("error"))),
+            "remaining_incomplete":len(queue)-sum(not r.get("error") for r in results),
             "results":results,"published":False,"independent_accuracy_verified":False}
 
 def main():
