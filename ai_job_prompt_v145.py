@@ -99,7 +99,8 @@ def validate_job(item,section,j):
         out["status"]="unknown";out["issues"].append("closure_not_supported")
     if status=="expired" and (not DEADLINE.search(st_text) or not any(d<date.fromisoformat(item["observation_date"]) for d in stated_dates(st_text))):
         out["status"]="unknown";out["issues"].append("expired_deadline_not_supported")
-    if status=="historical" and (not HIST.search(st_text) or not re.search(r"20\d{2}|令和\s*\d+",st_text)):
+    years=[int(x) for x in re.findall(r"20\d{2}",st_text)]+[2018+int(x) for x in re.findall(r"令和\s*(\d+)",st_text)]
+    if status=="historical" and (not HIST.search(st_text) or not any(y<date.fromisoformat(item["observation_date"]).year for y in years)):
         out["status"]="unknown";out["issues"].append("historical_date_not_supported")
     # Explicit workplace label plus local name evidence, not an application contact.
     if attr in ("target_candidate","other_facility"):
@@ -122,6 +123,10 @@ def validate(item,raw):
         if not isinstance(kind,str) or kind not in KINDS or not isinstance(jobs,list) or (kind=="jobs")!=bool(jobs):
             out.append({"id":sid,"url":s["url"],"kind":"unknown","jobs":[],"issues":["invalid_kind"]});continue
         result={"id":sid,"url":s["url"],"kind":kind,"jobs":[],"issues":[]}
+        try:result["kind_evidence"]=refs(a.get("kind_refs"),s["quotes"],kind!="unknown")
+        except ValueError:
+            result["issues"].append("invalid_kind_evidence")
+            if kind!="jobs":result["kind"]="unknown"
         for j in jobs:
             try:result["jobs"].append(validate_job(item,s,j))
             except ValueError as e:result["issues"].append(str(e))
