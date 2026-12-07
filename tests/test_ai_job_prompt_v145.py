@@ -83,4 +83,38 @@ class V145Tests(unittest.TestCase):
             r=run([entry],"prompt","key",state,Path(tmp)/"s.json",1,True,requester=request,sleeper=lambda _:None,clock=lambda:2.)
             self.assertEqual(r["calls"],0);self.assertEqual(r["cache_hits"],1)
             self.assertEqual(len(calls),1)
+    def test_json_generation_failure_continues_without_retry(self):
+        from urllib.error import HTTPError
+        from io import BytesIO
+        with TemporaryDirectory() as tmp:
+            state={"version":"0.7.1","entries":{},"usage":[]}
+            entry={"item":item(section()),"baseline":"unknown","original_sections":1}
+            queue=[entry,dict(entry,item=dict(entry["item"],facility_id="test2"))]
+            calls=[];waits=[]
+            def request(*_):
+                calls.append(1)
+                if len(calls)==1:
+                    raise HTTPError("https://example.org",400,"bad request",{},BytesIO(b'{"error":{"code":"json_validate_failed","type":"invalid_request_error"}}'))
+                return {"sections":[answer(job())]},"100","6000"
+            r=run(queue,"prompt","key",state,Path(tmp)/"s.json",2,True,requester=request,sleeper=waits.append,clock=lambda:1.)
+            self.assertEqual(r["calls"],2)
+            self.assertEqual(waits,[65])
+            self.assertEqual(r["complete_responses"],1)
+            self.assertEqual(r["remaining_incomplete"],1)
+            self.assertEqual(r["response_errors"],{"json_generation_failed":1})
+            self.assertEqual(len(state["usage"]),2)
+            self.assertEqual(len(state["entries"]),1)
+            self.assertIsNone(r["stop_reason"])
+    def test_other_http400_still_stops(self):
+        from urllib.error import HTTPError
+        from io import BytesIO
+        with TemporaryDirectory() as tmp:
+            state={"version":"0.7.1","entries":{},"usage":[]}
+            entry={"item":item(section()),"baseline":"unknown","original_sections":1}
+            def request(*_):
+                raise HTTPError("https://example.org",400,"bad request",{},BytesIO(b'{"error":{"code":"invalid_request_error"}}'))
+            r=run([entry,dict(entry,item=dict(entry["item"],facility_id="test2"))],"prompt","key",state,Path(tmp)/"s.json",2,True,requester=request,sleeper=lambda _:None)
+            self.assertEqual(r["calls"],1)
+            self.assertEqual(r["stop_reason"],"http_400")
+            self.assertEqual(r["remaining_incomplete"],2)
 if __name__=="__main__":unittest.main()
