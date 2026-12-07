@@ -38,6 +38,7 @@ def evaluate(report):
             for j in sec["jobs"]:
                 if status and j["status"]!=status:continue
                 if field and expected not in (j.get(field) or ""):continue
+                if field=="employment" and expected=="常勤" and ("非常勤" in (j.get(field) or "") or "準常勤" in (j.get(field) or "")):continue
                 outcome="pass";break
         checks.append({"facility_id":fid,"section_id":sid,"expected_status":status,"field":field,"expected":expected,"outcome":outcome})
     return {"checks":checks,"counts":dict(Counter(x["outcome"] for x in checks)),"independent_accuracy_verified":False,
