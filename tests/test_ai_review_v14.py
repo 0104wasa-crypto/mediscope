@@ -113,5 +113,34 @@ class V14Tests(unittest.TestCase):
             self.assertEqual(len(calls),1)
             self.assertEqual(r["stop_reason"],"http_429")
             self.assertEqual(len(state["usage"]),1)
+    def test_default_rolling_token_cap_preserved(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state={"version":"0.7.1","entries":{},"usage":[{"time":1.0,"charge":160000}]}
+            r=run([item(section())],"test",1,state,Path(tmp)/"state.json",requester=lambda *_:self.fail("unexpected API call"),clock=lambda:2.0)
+            self.assertEqual(r["calls"],0)
+            self.assertEqual(r["stop_reason"],"rolling_daily_budget")
+    def test_explicit_override_preserves_usage_record(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state={"version":"0.7.1","entries":{},"usage":[{"time":1.0,"charge":160000}]}
+            r=run([item(section())],"test",1,state,Path(tmp)/"state.json",requester=lambda *_:({"sections":[answer()]},"100","8000"),clock=lambda:2.0,override_local_token_budget=True)
+            self.assertEqual(r["calls"],1)
+            self.assertTrue(r["override_local_token_budget"])
+            self.assertEqual(len(state["usage"]),2)
+            self.assertGreater(sum(x["charge"] for x in state["usage"]),160000)
+    def test_override_does_not_bypass_provider_daily_stop(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state={"version":"0.7.1","entries":{},"usage":[]}
+            r=run([item(section()),dict(item(section()),facility_id="test2")],"test",2,state,Path(tmp)/"state.json",requester=lambda *_:({"sections":[answer()]},"1","8000"),sleeper=lambda _:None,override_local_token_budget=True)
+            self.assertEqual(r["calls"],1)
+            self.assertEqual(r["stop_reason"],"provider_daily_requests_low")
+    def test_override_waives_per_run_budget_only_when_requested(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch("ai_review_v14.MAX_BUDGET",1):
+                for override in (False,True):
+                    state={"version":"0.7.1","entries":{},"usage":[]}
+                    r=run([item(section())],"test",1,state,Path(tmp)/"state.json",requester=lambda *_:({"sections":[answer()]},"100","8000"),override_local_token_budget=override)
+                    self.assertEqual(r["calls"],int(override))
+                    self.assertEqual(r["stop_reason"],None if override else "run_budget_cap")
 if __name__=="__main__":
     unittest.main()

@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'ai_review_v14.py'
+      - 'audit_state.py'
       - 'tests/test_ai_review_v14.py'
       - 'validation/v14_facilities.json'
       - '.github/workflows/v14-ai.yml'
@@ -16,6 +17,10 @@ on:
         description: Previous v1.4 run ID (0 only for first run with no recent AI usage)
         type: string
         default: '0'
+      override_local_token_budget:
+        description: Waive local estimated token caps for this pilot only; Groq limits remain
+        type: boolean
+        default: false
       free_confirmed:
         description: Dedicated Groq Free plan, GitHub free allowance, no paid overage confirmed
         type: boolean
@@ -77,7 +82,11 @@ jobs:
           GROQ_FREE_PLAN_CONFIRMED: ${{ vars.GROQ_FREE_PLAN_CONFIRMED }}
           V14_FREE_CONFIRMED: 'yes'
           LIMIT: ${{ inputs.call_limit }}
-        run: python3 ai_review_v14.py --limit "$LIMIT"
+          OVERRIDE: ${{ inputs.override_local_token_budget }}
+        run: |
+          args=()
+          if [ "$OVERRIDE" = true ]; then args+=(--override-local-token-budget); fi
+          python3 ai_review_v14.py --limit "$LIMIT" "${args[@]}"
       - name: Upload private audit and checkpoint
         if: always() && github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
