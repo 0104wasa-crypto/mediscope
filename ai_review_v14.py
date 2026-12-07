@@ -150,7 +150,7 @@ def aggregate(item,results):
     else:status="unknown"
     return {"status":status,"sections":details,"source_incomplete":item["source_incomplete"],"verified_vacancy":False}
 
-def run(queue,key,limit,state,path,requester=groq.request_once,sleeper=time.sleep,clock=time.time):
+def run(queue,key,limit,state,path,requester=groq.request_once,sleeper=time.sleep,clock=time.time,*,override_local_token_budget=False):
     if not 1<=limit<=MAX_CALLS:raise ValueError("invalid call limit")
     state_io.prune(state,clock())
     out=[];calls=0;used=0;stop=None
@@ -170,12 +170,12 @@ def run(queue,key,limit,state,path,requester=groq.request_once,sleeper=time.slee
             continue
         charge=len(json.dumps(body,ensure_ascii=False).encode())+MAX_OUTPUT+512
         if calls>=limit:stop="call_cap";break
-        if used+charge>MAX_BUDGET:stop="run_budget_cap";break
+        if not override_local_token_budget and used+charge>MAX_BUDGET:stop="run_budget_cap";break
         if calls:
             # Groq remaining-tokens is TPM, not a daily allowance. Pace every
             # fresh call beyond a full minute; do not retry a rejected call.
             sleeper(65)
-        if not state_io.reserve(state,path,charge,clock()):stop="rolling_daily_budget";break
+        if not state_io.reserve(state,path,charge,clock(),enforce_token_budget=not override_local_token_budget):stop="rolling_daily_budget";break
         used+=charge;calls+=1
         try:
             raw,remaining,tokens=requester(body,key)
@@ -202,11 +202,11 @@ def run(queue,key,limit,state,path,requester=groq.request_once,sleeper=time.slee
             if rate["remaining_requests"]<=1:stop="provider_daily_requests_low";break
             if rate["remaining_tokens"]<6000:minute_cooldowns+=1
             # For a low TPM reading, the next fresh call still waits 65s.
-            # All local rolling daily/call/budget guards and 429 stops remain.
+            # The daily call limit, provider limits and 429 stops remain.
         except (ValueError,TypeError):stop="invalid_rate_headers";break
     state_io.save_state(path,state)
     return {"model":groq.MODEL,"queue_size":len(queue),"calls":calls,"estimated_budget_used":used,"stop_reason":stop,
-            "provider_remaining":rate,"low_minute_token_readings":minute_cooldowns,
+            "override_local_token_budget":override_local_token_budget,"provider_remaining":rate,"low_minute_token_readings":minute_cooldowns,
             "cache_hits":sum(bool(x.get("cache_hit")) for x in out),
             "results":out,"review_counts":dict(Counter(x["status"] for x in out)),"published":False,"independent_accuracy_verified":False}
 
@@ -218,6 +218,7 @@ def main():
     p.add_argument("--limit",type=int,default=5)
     p.add_argument("--output",default="v14_report")
     p.add_argument("--prepare-only",action="store_true")
+    p.add_argument("--override-local-token-budget",action="store_true",help="Temporarily waive only local estimated token caps for this frozen pilot")
     a=p.parse_args()
     cohort=json.loads(Path("validation/v12_pilot_ids.json").read_text())
     rows=[json.loads(x) for x in Path(a.observations).read_text().splitlines() if x.strip()]
@@ -231,7 +232,7 @@ def main():
     key=os.environ.get("GROQ_API_KEY")
     if not key:p.error("missing API key")
     state=state_io.load_state(a.state)
-    result=run(queue,key,a.limit,state,a.state)
+    result=run(queue,key,a.limit,state,a.state,override_local_token_budget=a.override_local_token_budget)
     (out/"results.json").write_text(json.dumps(result,ensure_ascii=False,indent=2))
     print(json.dumps({k:v for k,v in result.items() if k!="results"},ensure_ascii=False))
     if result["stop_reason"] and (result["stop_reason"].startswith("http_") or result["stop_reason"]=="provider_error"):raise SystemExit(2)
