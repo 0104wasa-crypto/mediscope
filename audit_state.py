@@ -49,10 +49,10 @@ def prune(state,now):
     state["entries"]={k:v for k,v in state["entries"].items() if 0<=now-v["time"]<TTL}
     state["usage"]=[v for v in state["usage"] if 0<=now-v["time"]<86400]
 
-def reserve(state,path,charge,now):
+def reserve(state,path,charge,now,*,enforce_token_budget=True):
     prune(state,now)
     usage=state["usage"]
-    if len(usage)>=DAILY_CALLS or sum(v["charge"] for v in usage)+charge>DAILY_BUDGET: return False
+    if len(usage)>=DAILY_CALLS or (enforce_token_budget and sum(v["charge"] for v in usage)+charge>DAILY_BUDGET): return False
     usage.append({"time":now,"charge":charge})
     save_state(path,state) # Before request, including failed requests.
     return True
