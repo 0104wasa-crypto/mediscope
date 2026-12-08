@@ -109,7 +109,7 @@ def report(queue,records,calls,hits,used,stop,rate):
             "records":records,"checks":{k:v["checks"] for k,v in result_scores.items()},
             "independent_accuracy_verified":False,"published":False}
 
-def run(queue,prompt_set,key,state,path,limit,override=False,requester=groq.request_once,sleeper=time.sleep,clock=time.time):
+def run(queue,prompt_set,key,state,path,limit,override=False,requester=groq.request_once,sleeper=time.sleep,clock=time.time,*,extend_local_call_cap=False):
     if not 1<=limit<=MAX_CALLS:raise ValueError("bad call limit")
     audit_state.prune(state,clock())
     records=[];calls=0;hits=0;used=0;stop=None;rate={}
@@ -128,7 +128,7 @@ def run(queue,prompt_set,key,state,path,limit,override=False,requester=groq.requ
             charge=len(json.dumps(request,ensure_ascii=False).encode())+2048+512
             if not override and used+charge>80000:stop="run_budget_cap";break
             if calls:sleeper(65)
-            if not audit_state.reserve(state,path,charge,clock(),enforce_token_budget=not override):
+            if not audit_state.reserve(state,path,charge,clock(),enforce_token_budget=not override,call_cap=120 if extend_local_call_cap else audit_state.DAILY_CALLS):
                 stop="rolling_daily_budget";break
             calls+=1;used+=charge
             try:
@@ -161,7 +161,10 @@ def run(queue,prompt_set,key,state,path,limit,override=False,requester=groq.requ
             if stop or result.get("error"):break
         if stop:break
     audit_state.save_state(path,state)
-    return report(queue,records,calls,hits,used,stop,rate)
+    result=report(queue,records,calls,hits,used,stop,rate)
+    result["local_rolling_call_cap"]=120 if extend_local_call_cap else audit_state.DAILY_CALLS
+    result["local_rolling_calls_used"]=len(state["usage"])
+    return result
 
 def main():
     p=argparse.ArgumentParser()
@@ -171,6 +174,7 @@ def main():
     p.add_argument("--limit",type=int,default=51)
     p.add_argument("--prepare-only",action="store_true")
     p.add_argument("--override-local-token-budget",action="store_true")
+    p.add_argument("--extend-local-call-cap",action="store_true",help="Explicitly allow up to 120 locally tracked calls in 24 hours; provider limits unchanged")
     a=p.parse_args();out=Path(a.output);out.mkdir(parents=True,exist_ok=True)
     baseline=Path(a.baseline)
     queue=check_queue(json.loads((baseline/"queue.json").read_text()))
@@ -188,7 +192,7 @@ def main():
     key=os.environ.get("GROQ_API_KEY")
     if not key:p.error("missing API key")
     state=audit_state.load_state(a.state,required=True)
-    r=run(queue,prompt_set,key,state,a.state,a.limit,a.override_local_token_budget)
+    r=run(queue,prompt_set,key,state,a.state,a.limit,a.override_local_token_budget,extend_local_call_cap=a.extend_local_call_cap)
     (out/"results.json").write_text(json.dumps(r,ensure_ascii=False,indent=2))
     print(json.dumps({k:v for k,v in r.items() if k not in ("records","checks")},ensure_ascii=False))
     if r["stop_reason"] and (r["stop_reason"].startswith("http_") or r["stop_reason"]=="provider_error"):raise SystemExit(2)
