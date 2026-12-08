@@ -1,0 +1,63 @@
+name: Mediscope v1.6 physician discovery and full-page evidence
+on:
+  pull_request:
+    paths:
+      - 'pilot_v16.py'
+      - 'muse_scope_v16.py'
+      - 'clinic_discovery.py'
+      - 'tests/test_v16_discovery_evidence.py'
+      - 'validation/v16_*'
+      - 'validation/muse_v16_fullpage_addendum.md'
+      - '.github/workflows/v16-discovery.yml'
+  workflow_dispatch:
+    inputs:
+      free_confirmed:
+        type: boolean
+        default: false
+        description: Confirm GitHub free allowance and no paid overage; no AI API
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && 'discovery-pilot' || format('v16-ci-{0}', github.ref) }}
+  cancel-in-progress: false
+jobs:
+  experiment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Retrieve frozen V1.5 development source
+        uses: actions/download-artifact@v4
+        with:
+          name: v15-holdout-report
+          run-id: '48174105980'
+          github-token: ${{ github.token }}
+          path: prior
+      - name: Offline regressions and source coverage
+        run: |
+          python3 -m py_compile pilot_v16.py muse_scope_v16.py clinic_discovery.py
+          test -f prior/v15_holdout_report/observations.jsonl
+          for pattern in 'test_v16_discovery_evidence.py' 'test_muse_verify_v151.py' 'test_muse_handoff_v15.py' 'test_ai_staged_muse_v148.py' 'test_ai_portable_verify_v147.py' 'test_ai_section_prompt_v146.py' 'test_ai_job_prompt_v145.py' 'test_ai_review_v14.py' 'test_structured_evidence_v13.py' 'test_evidence_review_v12.py' 'test_clinic*.py' 'test_hospital*.py' 'test_monthly*.py' 'test_map*.py' 'test_trial*.py'; do
+            python3 -m unittest discover -s tests -p "$pattern" -v
+          done
+          python3 pilot_v16.py --replay prior/v15_holdout_report/observations.jsonl --output replay_v16
+      - name: Require free allowance confirmation
+        if: github.event_name == 'workflow_dispatch' && !inputs.free_confirmed
+        run: exit 1
+      - name: Bounded live development-cohort pilot
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        env:
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          V16_FREE_CONFIRMED: 'yes'
+        run: python3 pilot_v16.py --minutes 40
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v16-discovery-report
+          path: |
+            replay_v16/
+            v16_report/
+          retention-days: 14
+          if-no-files-found: ignore
