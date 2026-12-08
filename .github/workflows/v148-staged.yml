@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'ai_staged_muse_v148.py'
+      - 'audit_state.py'
       - 'tests/test_ai_staged_muse_v148.py'
       - 'validation/muse_staged_prompt_v0_5.md'
       - '.github/workflows/v148-staged.yml'
@@ -18,6 +19,10 @@ on:
         default: '0'
       override_local_token_budget:
         description: Waive only locally estimated token caps
+        type: boolean
+        default: false
+      extend_local_call_cap:
+        description: Explicitly extend only the local 24h call cap from 100 to 120 for this experiment
         type: boolean
         default: false
       free_confirmed:
@@ -83,9 +88,11 @@ jobs:
           V148_FREE_CONFIRMED: 'yes'
           LIMIT: ${{ inputs.call_limit }}
           OVERRIDE: ${{ inputs.override_local_token_budget }}
+          EXTEND_CALLS: ${{ inputs.extend_local_call_cap }}
         run: |
           args=()
           if [ "$OVERRIDE" = true ]; then args+=(--override-local-token-budget); fi
+          if [ "$EXTEND_CALLS" = true ]; then args+=(--extend-local-call-cap); fi
           python3 ai_staged_muse_v148.py --limit "$LIMIT" "${args[@]}"
       - name: Save private staged report and checkpoint
         if: always()

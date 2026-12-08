@@ -49,10 +49,12 @@ def prune(state,now):
     state["entries"]={k:v for k,v in state["entries"].items() if 0<=now-v["time"]<TTL}
     state["usage"]=[v for v in state["usage"] if 0<=now-v["time"]<86400]
 
-def reserve(state,path,charge,now,*,enforce_token_budget=True):
+def reserve(state,path,charge,now,*,enforce_token_budget=True,call_cap=DAILY_CALLS):
+    # A bounded, explicit experimental override; all existing callers keep 100.
+    if type(call_cap) is not int or not 1<=call_cap<=120: raise ValueError("invalid local call cap")
     prune(state,now)
     usage=state["usage"]
-    if len(usage)>=DAILY_CALLS or (enforce_token_budget and sum(v["charge"] for v in usage)+charge>DAILY_BUDGET): return False
+    if len(usage)>=call_cap or (enforce_token_budget and sum(v["charge"] for v in usage)+charge>DAILY_BUDGET): return False
     usage.append({"time":now,"charge":charge})
     save_state(path,state) # Before request, including failed requests.
     return True

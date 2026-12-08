@@ -86,4 +86,22 @@ class StagedTests(unittest.TestCase):
             self.assertEqual(r["stop_reason"],"rate_headers_missing")
             self.assertEqual(r["calls"],1)
             self.assertEqual(waits,[])
+    def test_local_call_extension_is_explicit_and_bounded(self):
+        self.state["usage"]=[{"time":1.0,"charge":1} for _ in range(100)]
+        def request(b,k):
+            return facts(),"952","6000"
+        with TemporaryDirectory() as tmp:
+            path=Path(tmp)/"s.json"
+            r=run([item()],self.p,"k",self.state,path,1,True,requester=request,sleeper=lambda _:None,clock=lambda:1.)
+            self.assertEqual(r["calls"],0)
+            self.assertEqual(r["stop_reason"],"rolling_daily_budget")
+            r=run([item()],self.p,"k",self.state,path,1,True,requester=request,sleeper=lambda _:None,clock=lambda:1.,extend_local_call_cap=True)
+            self.assertEqual(r["calls"],1)
+            self.assertEqual(r["local_rolling_call_cap"],120)
+            self.assertEqual(r["local_rolling_calls_used"],101)
+            self.state["usage"]=[{"time":1.0,"charge":1} for _ in range(120)]
+            self.state["entries"]={}
+            r=run([item()],self.p,"k",self.state,path,1,True,requester=request,sleeper=lambda _:None,clock=lambda:1.,extend_local_call_cap=True)
+            self.assertEqual(r["calls"],0)
+            self.assertEqual(r["stop_reason"],"rolling_daily_budget")
 if __name__=="__main__":unittest.main()
