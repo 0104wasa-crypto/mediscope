@@ -71,7 +71,8 @@ def page_record(url,page,facility_name,link,checked):
             "historical_quotes":p["historical_quotes"],"deadline_expired_quotes":p["deadline_expired_quotes"],
             "agency_refusal_quotes":p["agency_refusal_quotes"],"checked_at":checked.isoformat(),
             "verification":"official_host_page_observed_not_employer_confirmed"}
-def process(api,q,denied,deadline,fetcher=live.Fetcher,facility_types=('clinic',),seed_urls=(),page_parser=page_record,homepage_match=None):
+def process(api,q,denied,deadline,fetcher=live.Fetcher,facility_types=('clinic',),seed_urls=(),page_parser=page_record,homepage_match=None,link_ranker=link_candidates,page_limit=MAX_PAGES,lead_limit=MAX_LEADS,seed_ranker=None):
+    if not 1<=page_limit<=12 or not 1<=lead_limit<=200: raise ValueError("experimental discovery bounds")
     f=q["facilities"]; root=q.get("input_url")
     result={"facility_id":q["facility_id"],"official_url":None,"official_status":"uninvestigated",
             "status":"manual_review","checked_at":live.now().isoformat(),"reason":None,"recruitment_pages":[],"manual_leads":[],"requests":0}
@@ -80,7 +81,7 @@ def process(api,q,denied,deadline,fetcher=live.Fetcher,facility_types=('clinic',
         result.update(status=status,reason=reason)
         return result
     def lead(item,reason):
-        if len(leads)<MAX_LEADS and not any(x["url"]==item["url"] for x in leads):
+        if len(leads)<lead_limit and not any(x["url"]==item["url"] for x in leads):
             leads.append(dict(url=item["url"],link_label=item.get("link_label",""),from_url=item.get("from_url"),reason=reason))
     if f["facility_type"] not in facility_types: raise RuntimeError("wrong facility type")
     if not root or root!=f.get("website") or not f.get("website_url_valid") or not valid_link(root):
@@ -115,13 +116,13 @@ def process(api,q,denied,deadline,fetcher=live.Fetcher,facility_types=('clinic',
                 lead({"url":u,"from_url":home},str(e)); return done("manual_review","terms_not_checked")
         rec=page_parser(home,page,f["name"],None,live.now())
         if rec: pages.append(rec)
-        queue=link_candidates(page,home)
+        queue=link_ranker(page,home)
         for u in seed_urls:
             if valid_link(u) and live.approved(u,root) and u!=home and not any(x["url"]==u for x in queue):
-                queue.append({"url":u,"link_label":"","from_url":home,"score":9})
+                queue.append({"url":u,"link_label":"","from_url":home,"score":seed_ranker(u) if seed_ranker else 9})
         queue.sort(key=lambda x:(-x["score"],x["url"]))
         seen={root,home,*terms}; fetched=1
-        while queue and fetched<MAX_PAGES:
+        while queue and fetched<page_limit:
             item=queue.pop(0); u=item["url"]
             if u in seen: continue
             seen.add(u)
@@ -136,7 +137,7 @@ def process(api,q,denied,deadline,fetcher=live.Fetcher,facility_types=('clinic',
                     if not any(p["url"]==final for p in pages): pages.append(rec)
                     if not rec["facility_name_match"]: lead(item,"recruitment_page_facility_scope_uncertain")
                 else: lead(item,"recruitment_text_not_confirmed")
-                queue.extend(x for x in link_candidates(doc,final) if x["url"] not in seen)
+                queue.extend(x for x in link_ranker(doc,final) if x["url"] not in seen)
                 queue.sort(key=lambda x:(-x["score"],x["url"]))
             except live.Deferred as e:
                 lead(item,str(e))
