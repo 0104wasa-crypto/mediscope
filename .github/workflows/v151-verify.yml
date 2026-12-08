@@ -1,0 +1,23 @@
+name: Mediscope v1.5.1 offline verification
+on:
+  pull_request:
+    paths:
+      - 'muse_verify_v151.py'
+      - 'tests/test_muse_verify_v151.py'
+      - 'validation/muse_verify_v151.md'
+      - '.github/workflows/v151-verify.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify new conservative checks and existing regressions
+        run: |
+          python3 -m py_compile muse_verify_v151.py
+          for pattern in 'test_muse_verify_v151.py' 'test_muse_handoff_v15.py' 'test_ai_staged_muse_v148.py' 'test_ai_portable_verify_v147.py' 'test_ai_section_prompt_v146.py' 'test_ai_job_prompt_v145.py' 'test_ai_review_v14.py' 'test_structured_evidence_v13.py' 'test_evidence_review_v12.py' 'test_clinic*.py' 'test_hospital*.py' 'test_monthly*.py' 'test_map*.py' 'test_trial*.py'; do
+            python3 -m unittest discover -s tests -p "$pattern" -v
+          done

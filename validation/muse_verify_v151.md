@@ -1,0 +1,11 @@
+# V1.5.1 offline evidence verification (2026-12-09)
+The V1.5 cohort of 24 facilities and 90 source bundles was examined to develop these repairs. It is now development evidence, not an untouched holdout for V1.5.1. Independent labels have not been supplied. No employer confirmation, no site refresh, no AI calls, no DB or map publication.
+
+Run the existing verifier first, then the overlay on its output and the same original model answers:
+```
+python3 muse_handoff_v15.py verify --packet muse_input.json --answers judgments.json --out verified.json
+python3 muse_verify_v151.py --packet muse_input.json --answers judgments.json --baseline verified.json --out verified_v151.json
+```
+Keep the previous output immutable. The overlay checks packet digests, record IDs and existing evidence quotes. It recovers physician records rejected by the older role regex, checks same-specialty English recruitment evidence, recognizes historical month/day as-of wording, extends explicit requirements labels, and matches a labeled workplace name with its exact normalized master address. A small set of explicit legal prefixes is supported. A profile, contact address, shared website, multiple possible branches, or mere similarity to the facility name is not sufficient to promote an unknown workplace. This is a supplemental rule-based check, not a full semantic audit. Previously unresolved facilities are not converted to negative just because warnings disappear. Unknown and candidate are not verified vacancies.
+
+Local replay of the saved V1.5 answers (same 90 bundles each, no AI): comparison A 27→34 accepted job records, 15→21 open wording, 2→2 target-attributed open records, warning bundles 7→0; Muse 26→36, 13→19, 0→2, 7→1. Both now have one target-open-candidate facility, 20 unresolved, and 3 no target-open-candidate in processed bundles. Job records can contain duplicate listings. The two remaining Muse warnings concern urology and internal medicine cited with obstetrics recruitment wording. No accuracy estimates from these counts. Freeze this version before new independent validation; obtain the blinded 24-facility reference to diagnose discovery vs adjudication and choose a fresh sample for generalization.
