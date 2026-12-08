@@ -15,14 +15,15 @@ def verified_refs(b,rs):
 
 def named_subject(b,j,roles,status):
     """Allow only a contiguous, explicitly named subject and physician recruitment phrase."""
-    if j["status"]!="open_wording" or not roles or not status:return []
+    if j["status"]!="open_wording" or not roles or not status or not b.get("source_order_verified"):return []
     if j.get("workplace") or j.get("workplace_evidence"):return []
     idx=roles|status
     if max(idx)-min(idx)>2:return []
     ev=b["evidence"];end=max(idx)+1
     for start in range(max(0,end-3),min(idx)+1):
         window=ev[start:end]
-        if not all(window[i+1].get("source_index",start+i+1)==window[i].get("source_index",start+i)+1 for i in range(len(window)-1)):continue
+        if any(type(u.get("source_index")) is not int for u in window):continue
+        if not all(window[i+1]["source_index"]==window[i]["source_index"]+1 for i in range(len(window)-1)):continue
         if any(u.get("unit_kind")=="heading" for u in window[1:]):continue
         text=compact("".join(u["text"] for u in window))
         if re.search(JP_CLOSE,text) or re.search(r"関連施設|別施設|系列|グループ|法人全体|派遣|勤務地|勤務先|配属|紹介|募集終了|研修医|専攻医",text):continue
