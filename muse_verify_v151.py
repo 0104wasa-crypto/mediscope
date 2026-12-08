@@ -40,8 +40,12 @@ def labeled_target(b,named,work):
             if n==t and v==t:return True
             # Do not accept a name prefix without the matching full master address.
             if v.startswith(t) and (n==t or n.startswith(t)) and len(a)>=10 and re.search(r'\d',a) and a in address(val):
-                rest=v[len(t):];rest=re.sub(r'^〒?\d{3}-\d{4}','',rest)
-                if re.match(re.escape(a)+r"(?![\d-])",address(rest)):return True
+                # Keep the boundary between the street number and a building/floor.
+                name_match=re.match(r'\s*'.join(map(re.escape,t)),norm(val))
+                if not name_match:continue
+                rest=re.sub(r'^\s*〒?\d{3}-\d{4}\s*','',norm(val)[name_match.end():]).strip()
+                rest=re.sub(r'[-‐‑‒–—―−ーｰ]','-',re.sub(r'(?<=\d)(?:丁目|番地|番|号)(?=\d)','-',rest))
+                if re.match(r'\s*'.join(map(re.escape,a))+r'(?![\d-]|\s*-\s*\d)',rest):return True
     return False
 
 def prior_asof(text,observed):
