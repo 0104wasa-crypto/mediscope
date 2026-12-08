@@ -62,18 +62,27 @@ def target_names(name):
 def attribution(item,named,refs,quotes):
     # Only job-local workplace fields. Address-only / alias / branch ambiguities stay unknown.
     if not named or not refs:return "unknown"
-    txt="\n".join(quotes[i] for i in refs)
-    if not prior.WORK.search(txt) or not any(named in quotes[i] for i in refs):return "unknown"
+    # Require a labeled row, or a standalone label immediately followed by its value.
+    # A separate contact/overview quote cannot supply the workplace name.
+    supported=False
+    for i in refs:
+        q=quotes[i]
+        label=prior.WORK.search(q)
+        if label and named in q[label.end():] and not re.search(r"応募先|問合せ|問い合わせ",q[label.end():q.index(named,label.end())]):
+            supported=True
+        elif re.fullmatch(r"[■●・\s]*(?:勤務地|勤務先|勤務場所|就業場所|配属先|募集施設|配属予定先)[：:\s]*",q) and i+1 in refs and named in quotes[i+1]:
+            supported=True
+    if not supported:return "unknown"
     n=clean_name(named);targets=target_names(item["facility_name"])
     if n in targets:return "target_candidate"
     # Explicit different named hospital/clinic; a candidate distinction, not verified legal identity.
     # Do not infer other facility from address, department, fuzzy abbreviation, or corporate name.
-    if re.fullmatch(r"[\w一-龯ぁ-んァ-ヶー・]{2,40}(?:病院|クリニック|診療所|医院)",named) and all(n not in t and t not in n for t in targets):
+    if targets and re.fullmatch(r"[\w一-龯ぁ-んァ-ヶー・]{2,40}(?:病院|クリニック|診療所|医院)",named) and all(n not in t and t not in n for t in targets):
         return "other_facility"
     return "unknown"
 
 def validate(item,raw):
-    if not isinstance(raw,dict) or raw.get("kind") not in prior.KINDS or not isinstance(raw.get("jobs"),list):
+    if not isinstance(raw,dict) or not isinstance(raw.get("kind"),str) or raw.get("kind") not in prior.KINDS or not isinstance(raw.get("jobs"),list):
         return {"error":"invalid_schema"}
     kind=raw["kind"];jobs=raw["jobs"]
     if (kind=="jobs")!=bool(jobs):return {"error":"invalid_kind"}
@@ -87,7 +96,7 @@ def validate(item,raw):
         result["issues"].append(str(e))
         if kind!="jobs":result["kind"]="unknown"
     for j in jobs:
-        if not isinstance(j,dict) or j.get("status") not in prior.STATUSES:
+        if not isinstance(j,dict) or not isinstance(j.get("status"),str) or j.get("status") not in prior.STATUSES:
             result["issues"].append("invalid_job");continue
         try:
             roles=indices(j.get("role_ids"),source,True)
