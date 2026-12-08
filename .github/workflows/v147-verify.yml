@@ -1,0 +1,107 @@
+name: Mediscope v1.4.7 portable verification
+on:
+  pull_request:
+    paths:
+      - 'ai_portable_verify_v147.py'
+      - 'ai_section_prompt_v146.py'
+      - 'tests/test_ai_portable_verify_v147.py'
+      - 'validation/muse_prompt_v0_4.md'
+      - '.github/workflows/v147-verify.yml'
+  workflow_dispatch:
+    inputs:
+      call_limit:
+        type: choice
+        options: ['1', '5', '17']
+        default: '17'
+      resume_run_id:
+        description: Prior V1.4.7 run ID (0 for first; V1.4.6 checkpoint restored)
+        type: string
+        default: '0'
+      override_local_token_budget:
+        description: Waive only locally estimated token caps
+        type: boolean
+        default: false
+      free_confirmed:
+        description: Confirm dedicated Groq Free plan and GitHub free allowance, no paid overage
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && 'discovery-pilot' || format('v147-ci-{0}', github.ref) }}
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Offline regression tests
+        run: |
+          python3 -m py_compile ai_portable_verify_v147.py ai_section_prompt_v146.py
+          for pattern in 'test_ai_portable_verify_v147.py' 'test_ai_section_prompt_v146.py' 'test_ai_job_prompt_v145.py' 'test_ai_review_v14.py' 'test_structured_evidence_v13.py' 'test_evidence_review_v12.py' 'test_clinic*.py' 'test_hospital*.py' 'test_monthly*.py' 'test_map*.py' 'test_trial*.py'; do
+            python3 -m unittest discover -s tests -p "$pattern" -v
+          done
+      - name: Validate manual opt-in
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          CONFIRMED: ${{ inputs.free_confirmed }}
+          RESUME: ${{ inputs.resume_run_id }}
+          PLAN: ${{ vars.GROQ_FREE_PLAN_CONFIRMED }}
+        run: python3 -c 'import os,re; assert os.environ["CONFIRMED"]=="true" and os.environ["PLAN"]=="yes"; assert re.fullmatch(r"[0-9]{1,20}",os.environ["RESUME"])'
+      - name: Download completed V1.4.6 baseline
+        uses: actions/download-artifact@v4
+        with:
+          name: v146-bundle-report
+          run-id: '47960095560'
+          github-token: ${{ github.token }}
+          path: baseline
+      - name: Download original V1.3 evidence
+        uses: actions/download-artifact@v4
+        with:
+          name: v13-structured-pilot
+          run-id: '47657622662'
+          github-token: ${{ github.token }}
+          path: saved
+      - name: Restore source order and replay old answers without AI
+        run: python3 ai_portable_verify_v147.py --prepare-only
+      - name: Restore V1.4.6 checkpoint
+        if: github.event_name == 'workflow_dispatch' && inputs.resume_run_id == '0'
+        run: python3 -c 'from audit_state import restore_state; restore_state("baseline","checkpoint/audit_state.json")'
+      - name: Download previous V1.4.7 checkpoint
+        if: github.event_name == 'workflow_dispatch' && inputs.resume_run_id != '0'
+        uses: actions/download-artifact@v4
+        with:
+          name: v147-verification-report
+          run-id: ${{ inputs.resume_run_id }}
+          github-token: ${{ github.token }}
+          path: restored
+      - name: Restore previous checkpoint
+        if: github.event_name == 'workflow_dispatch' && inputs.resume_run_id != '0'
+        run: python3 -c 'from audit_state import restore_state; restore_state("restored","checkpoint/audit_state.json")'
+      - name: Install existing Groq SDK
+        if: github.event_name == 'workflow_dispatch'
+        run: python3 -m pip install -r requirements-ai.txt
+      - name: Run portable prompt experiment with unchanged reasoning setting
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GROQ_FREE_PLAN_CONFIRMED: ${{ vars.GROQ_FREE_PLAN_CONFIRMED }}
+          V147_FREE_CONFIRMED: 'yes'
+          LIMIT: ${{ inputs.call_limit }}
+          OVERRIDE: ${{ inputs.override_local_token_budget }}
+        run: |
+          args=()
+          if [ "$OVERRIDE" = true ]; then args+=(--override-local-token-budget); fi
+          python3 ai_portable_verify_v147.py --limit "$LIMIT" "${args[@]}"
+      - name: Save private verification report and checkpoint
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v147-verification-report
+          path: |
+            v147_report/
+            checkpoint/audit_state.json
+          if-no-files-found: ignore
+          retention-days: 14

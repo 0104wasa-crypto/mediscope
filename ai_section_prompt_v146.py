@@ -143,13 +143,13 @@ def score(records):
         f["sections"].append(r["section"])
     return evaluate({"results":list(facilities.values())})
 
-def run(queue,prompt,arm,key,state,path,limit,override=False,requester=groq.request_once,sleeper=time.sleep,clock=time.time):
+def run(queue,prompt,arm,key,state,path,limit,override=False,requester=groq.request_once,sleeper=time.sleep,clock=time.time,*,body_builder=body,validator=validate,experiment=SCHEMA_VERSION):
     if arm not in ARMS or not 1<=limit<=MAX_CALLS:raise ValueError("bad experiment input")
     audit_state.prune(state,clock())
     records=[];calls=0;used=0;stop=None;rate={};cache_hits=0
     for item in queue:
-        request=body(item,prompt,arm)
-        fid=audit_state.fingerprint(dict(item,experiment=SCHEMA_VERSION),request)
+        request=body_builder(item,prompt,arm)
+        fid=audit_state.fingerprint(dict(item,experiment=experiment),request)
         if fid in state["entries"]:
             r=dict(state["entries"][fid]["result"],cache_hit=True);cache_hits+=1
         else:
@@ -162,7 +162,7 @@ def run(queue,prompt,arm,key,state,path,limit,override=False,requester=groq.requ
             calls+=1;used+=charge
             try:
                 raw,remaining,tokens=requester(request,key)
-                r=validate(item,raw)
+                r=validator(item,raw)
                 # Keep parsed model response for reproducibility in PRIVATE artifact only.
                 # No raw HTTP error bodies, credentials or request headers.
                 r["raw_answer"]=raw
