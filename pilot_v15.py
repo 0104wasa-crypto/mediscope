@@ -7,6 +7,8 @@ import os
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from pathlib import Path
 import clinic_discovery as clinic
 import discover
@@ -96,7 +98,8 @@ def make_bundles(observation):
                 bid=f"{f['facility_id']}:p{pi}:s{si}:c{ci}"
                 bundles.append({"bundle_id":bid,"facility_id":f["facility_id"],"facility_name":f["name"],
                     "facility_address":f["address"],"master_website":f["website"],"section_id":f"{pi}.{si}.{ci}",
-                    "observation_date":page["checked_at"][:10],"url":page["url"],"heading":heading,
+                    "observation_date":datetime.fromisoformat(page["checked_at"]).astimezone(ZoneInfo("Asia/Tokyo")).date().isoformat(),
+                    "checked_at":page["checked_at"],"url":page["url"],"heading":heading,
                     "source_order_verified":True,"source_incomplete":bool(page.get("truncated") or len(chunks)>1 or r.get("manual_leads")),
                     "evidence":[{"id":f"E{i:03d}","text":t} for i,t in enumerate(chunk,1)]})
     return bundles
@@ -134,6 +137,13 @@ def prepare_packets(rows,observations,out):
               "evidence_urls","evidence_quotes","workplace_evidence","reviewed_at","scope_notes"]
         w=csv.DictWriter(f,fieldnames=cols);w.writeheader();w.writerows(blind)
     write_json(out/"capture_manifest.json",manifest)
+    from ai_staged_muse_v148 import PROMPT, prompts
+    from shutil import copyfile
+    ps=prompts(PROMPT.read_text(encoding="utf-8"))
+    guide=Path("validation/muse_handoff_v15.md")
+    copyfile(guide,out/"muse_handoff_v15.md")
+    for stage in ("extract","judge"):
+        (out/("muse_"+stage+".txt")).write_text(ps[stage],encoding="utf-8")
     summary={"facilities":len(rows),"captured_records":len(observations),"facilities_with_bundles":sum(bool(x["bundle_count"]) for x in manifest),
              "bundles":len(all_bundles),"capture_counts":dict(Counter(x["capture_status"] for x in manifest)),
              "ai_calls":0,"published":False,"independent_accuracy_verified":False}
