@@ -1,0 +1,8 @@
+独立調査 Ver.1.7（Museの出力、Mediscopeの探索結果は見ない）
+添付された施設リストの各施設について、公式ホームページ、公式採用ページ、運営法人公式採用サイト、公式PDFを調べる。アクセス制限・利用規約を守る。求人媒体、検索結果の見出しのみ、推測を根拠にしない。元の施設IDを維持し、施設を入れ替えない。
+一般医師のみ。研修医・専攻医のみ、歯科医師、他職種、別施設、過去求人を区別。医師募集という見出し、募集人数、給与、選考随時だけでは募集中にしない。観測日に近い日付で調査し、終了・休止・充足・期限超過を除外。過去の○年○月現在は現在の募集とは区別する。矛盾・情報不足はunknown。
+施設単位のCSVは元の列を維持し、reference_statusを target_open_wording（対象施設での現在募集または条件付き受付の明示）、no_target_open_wording_in_checked_scope（確認範囲内で現在募集の明示なし）、unknown（アクセス不能・帰属・時点不明等）から選ぶ。対象施設が明示的な勤務候補に含まれる法人共通求人は配属確定と区別し、scope_notesに記載する。勤務候補の明示があり募集継続も明示される場合はtarget_open_wording、単なる法人名や所在地は不十分。施設の判定には evidence_urls、evidence_quotes、workplace_evidence、reviewed_at（JST日付）、scope_notes を記入。陰性は求人不存在の証明ではない。unknownも理由を記録する。
+求人単位のCSV（independent_jobs.csv）を別に作る。列：
+facility_id,reference_job_id,specialty,employment,recruitment_status,workplace,workplace_scope,evidence_url,role_quote,status_quote,specialty_quote,employment_quote,workplace_quote,reviewed_at,notes
+reference_job_idは同じ施設で一意。原文の診療科・雇用形態・勤務先を保持し、明示なしは空欄。recruitment_statusはopen_wording,conditional_open,requirements_only,closed,expired,historical,same_job_conflict,unknownから選ぶ。workplace_scopeはtarget,explicit_option,other_facility,unknownから選ぶ。異なる診療科・雇用形態・勤務先は分ける。同一求人の複数ページ・言語版は重複計上しない。明示された範囲を記載し、複数選択肢から一つに断定しない。根拠原文は短く正確に引用し、URLと調査日を付ける。
+元のCSVに結果を埋め、求人単位CSVと合わせて返す。全施設の正解ラベルを固定するまでMediscopeの結果と比較しない。情報変更や疑義は後で別途監査し、最初の正解データを上書きしない。
