@@ -1,0 +1,105 @@
+name: Mediscope v1.4.6 evidence bundle experiment
+on:
+  pull_request:
+    paths:
+      - 'ai_section_prompt_v146.py'
+      - 'tests/test_ai_section_prompt_v146.py'
+      - 'validation/muse_prompt_v0_3.md'
+      - '.github/workflows/v146-bundle.yml'
+  workflow_dispatch:
+    inputs:
+      arm:
+        description: Fixed comparison setting (change only one factor from preceding setting)
+        type: choice
+        options: ['low2048', 'medium2048', 'medium4096', 'high4096']
+        default: 'low2048'
+      call_limit:
+        type: choice
+        options: ['1', '5', '17']
+        default: '17'
+      resume_run_id:
+        description: Prior v1.4.6 run ID, including a different arm; 0 only for the first v1.4.6 run
+        type: string
+        default: '0'
+      override_local_token_budget:
+        description: Waive only local estimated token caps, not Groq actual limits
+        type: boolean
+        default: false
+      free_confirmed:
+        description: Confirm Groq Free plan and GitHub free allowance with no paid overage
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && 'discovery-pilot' || format('v146-ci-{0}', github.ref) }}
+  cancel-in-progress: false
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Offline regression tests
+        run: |
+          python3 -m py_compile ai_section_prompt_v146.py
+          for pattern in 'test_ai_section_prompt_v146.py' 'test_ai_job_prompt_v145.py' 'test_ai_review_v14.py' 'test_structured_evidence_v13.py' 'test_evidence_review_v12.py' 'test_clinic*.py' 'test_hospital*.py' 'test_monthly*.py' 'test_map*.py' 'test_trial*.py'; do
+            python3 -m unittest discover -s tests -p "$pattern" -v
+          done
+      - name: Validate manual opt-in
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          CONFIRMED: ${{ inputs.free_confirmed }}
+          RESUME: ${{ inputs.resume_run_id }}
+          PLAN: ${{ vars.GROQ_FREE_PLAN_CONFIRMED }}
+        run: python3 -c 'import os,re; assert os.environ["CONFIRMED"]=="true" and os.environ["PLAN"]=="yes"; assert re.fullmatch(r"[0-9]{1,20}",os.environ["RESUME"])'
+      - name: Download fixed V1.4.5.1 evidence and checkpoint
+        uses: actions/download-artifact@v4
+        with:
+          name: v145-prompt-report
+          run-id: '47944104488'
+          github-token: ${{ github.token }}
+          path: baseline
+      - name: Build frozen comparison queue without AI calls
+        run: python3 ai_section_prompt_v146.py --prepare-only
+      - name: Restore V1.4.5.1 checkpoint for first V1.4.6 run
+        if: github.event_name == 'workflow_dispatch' && inputs.resume_run_id == '0'
+        run: python3 -c 'from audit_state import restore_state; restore_state("baseline","checkpoint/audit_state.json")'
+      - name: Download previous V1.4.6 checkpoint
+        if: github.event_name == 'workflow_dispatch' && inputs.resume_run_id != '0'
+        uses: actions/download-artifact@v4
+        with:
+          name: v146-bundle-report
+          run-id: ${{ inputs.resume_run_id }}
+          github-token: ${{ github.token }}
+          path: restored
+      - name: Restore previous checkpoint
+        if: github.event_name == 'workflow_dispatch' && inputs.resume_run_id != '0'
+        run: python3 -c 'from audit_state import restore_state; restore_state("restored","checkpoint/audit_state.json")'
+      - name: Install existing Groq SDK
+        if: github.event_name == 'workflow_dispatch'
+        run: python3 -m pip install -r requirements-ai.txt
+      - name: Run fixed section-level prompt experiment
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GROQ_FREE_PLAN_CONFIRMED: ${{ vars.GROQ_FREE_PLAN_CONFIRMED }}
+          V146_FREE_CONFIRMED: 'yes'
+          ARM: ${{ inputs.arm }}
+          LIMIT: ${{ inputs.call_limit }}
+          OVERRIDE: ${{ inputs.override_local_token_budget }}
+        run: |
+          args=()
+          if [ "$OVERRIDE" = true ]; then args+=(--override-local-token-budget); fi
+          python3 ai_section_prompt_v146.py --arm "$ARM" --limit "$LIMIT" "${args[@]}"
+      - name: Save private comparison and checkpoint
+        if: always() && github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: v146-bundle-report
+          path: |
+            v146_report/
+            checkpoint/audit_state.json
+          if-no-files-found: ignore
+          retention-days: 14
