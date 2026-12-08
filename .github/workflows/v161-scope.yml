@@ -1,0 +1,23 @@
+name: Mediscope v1.6.1 offline facility scope
+on:
+  pull_request:
+    paths:
+      - 'muse_scope_v161.py'
+      - 'tests/test_muse_scope_v161.py'
+      - 'validation/v161_scope.md'
+      - '.github/workflows/v161-scope.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Offline scope tests and previous validator regressions
+        run: |
+          python3 -m py_compile muse_scope_v161.py
+          for pattern in 'test_muse_scope_v161.py' 'test_v16_discovery_evidence.py' 'test_muse_verify_v151.py' 'test_muse_handoff_v15.py' 'test_ai_portable_verify_v147.py' 'test_ai_section_prompt_v146.py'; do
+            python3 -m unittest discover -s tests -p "$pattern" -v
+          done
