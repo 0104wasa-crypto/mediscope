@@ -1,0 +1,55 @@
+name: Mediscope v1.9 blinded holdout
+on:
+  pull_request:
+    paths:
+      - 'pilot_v19.py'
+      - 'tests/test_v19_holdout.py'
+      - 'validation/v19_*'
+      - '.github/workflows/v19-holdout.yml'
+  workflow_dispatch:
+    inputs:
+      free_confirmed:
+        type: boolean
+        default: false
+        description: Confirm remaining free GitHub allowance; no paid AI API
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && 'discovery-pilot' || format('v19-ci-{0}', github.ref) }}
+  cancel-in-progress: false
+jobs:
+  holdout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Offline regression and blinded reference inputs
+        run: |
+          python3 -m unittest discover -s tests -p 'test_v19_holdout.py' -v
+          python3 -m unittest discover -s tests -p 'test_v182_discovery.py' -v
+          python3 -m unittest discover -s tests -p 'test_v16_discovery_evidence.py' -v
+          python3 -m unittest discover -s tests -p 'test_v17_holdout.py' -v
+          python3 -m unittest discover -s tests -p 'test_clinic_discovery.py' -v
+          python3 pilot_v19.py --prepare-only
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v19-independent-input
+          path: v19_report/independent/
+          retention-days: 14
+      - name: Require free allowance confirmation
+        if: github.event_name == 'workflow_dispatch' && !inputs.free_confirmed
+        run: exit 1
+      - name: Capture the fixed 100 facilities
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        env:
+          SUPABASE_URL: https://fwhzstchvkkqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          V19_FREE_CONFIRMED: 'yes'
+        run: python3 pilot_v19.py --minutes 40
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'workflow_dispatch'
+        with:
+          name: v19-holdout-report
+          path: v19_report/
+          retention-days: 14
+          if-no-files-found: error
