@@ -1,0 +1,60 @@
+name: Mediscope v2.5 frozen holdout
+on:
+  pull_request:
+    paths:
+      - 'pilot_v25.py'
+      - 'engine_v25/**'
+      - 'tests/test_v25_holdout.py'
+      - 'validation/v25_*'
+      - '.github/workflows/v25-holdout.yml'
+  workflow_dispatch:
+    inputs:
+      free_confirmed:
+        type: boolean
+        default: false
+        description: Confirm remaining free GitHub allowance; no paid AI API
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && 'discovery-pilot' || format('v25-ci-{0}', github.ref) }}
+  cancel-in-progress: false
+jobs:
+  holdout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 42
+    steps:
+      - uses: actions/checkout@v4
+      - name: Offline portable engine and capture tests
+        run: |
+          python3 -m unittest discover -s engine_v25 -v
+          python3 -m unittest discover -s tests -p 'test_v25_holdout.py' -v
+          python3 -m unittest discover -s tests -p 'test_v23_structure.py' -v
+          python3 pilot_v25.py --prepare-only
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v25-independent-input
+          path: v25_independent/
+          retention-days: 14
+      - name: Require free allowance confirmation
+        if: github.event_name == 'workflow_dispatch' && !inputs.free_confirmed
+        run: exit 1
+      - name: Capture 40 fixed facilities
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        env:
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          V25_FREE_CONFIRMED: 'yes'
+        run: python3 pilot_v25.py --minutes 35
+      - name: Prepare all compact Muse packets
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        run: python3 engine_v25/v25_pipeline.py prepare --capture v25-capture.zip --out v25-Muse.zip
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'workflow_dispatch'
+        with:
+          name: v25-capture-report
+          path: |
+            v25_capture_report/
+            v25-capture.zip
+            v25-Muse.zip
+          retention-days: 14
+          if-no-files-found: error
