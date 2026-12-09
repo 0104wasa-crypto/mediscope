@@ -1,0 +1,10 @@
+{
+  "archive_sha256": "28d8e176c9827e250ea74d896d8af1dadf8b48559345137aadb49731490fe86a",
+  "modules": {
+    "muse_audit_v18.py": "e4b4d361bd53d008fb430dd612cb3b61a1ee13c51a7e426101c0e88e531559ed",
+    "muse_audit_v181.py": "59488bf40d95b2af6861575a7b6a68baa28eb8a8b97694ea29bbaaa1a1c8af0e",
+    "muse_audit_v183.py": "02aa21b65a4ea0fb965e4afbcbef533be0de97653b933d02f96f051d01b7d88c"
+  },
+  "source_imported": false,
+  "local_unit_tests_passed": 47
+}
