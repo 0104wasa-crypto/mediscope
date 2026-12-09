@@ -1,10 +1,14 @@
-import copy,json,unittest,zipfile
+import copy,json,unittest,zipfile,os
 from pathlib import Path
 import muse_audit_v183 as m
-ROOT=Path(__file__).resolve().parent.parent
+ROOT=Path(os.environ.get('MEDISCOPE_TEST_DATA',str(Path(__file__).resolve().parent.parent)))
 class ReplayTests(unittest.TestCase):
  @classmethod
  def setUpClass(cls):
+    required=('Mediscope_v182_Muse_audit.zip','Mediscope v182 監査結果ZIP.zip','v182-discovery-report.zip')
+    if any(not (ROOT/name).is_file() for name in required):
+        if os.environ.get('MEDISCOPE_TEST_DATA'):raise FileNotFoundError('explicit replay fixture directory incomplete')
+        raise unittest.SkipTest('historical capture archives not shipped in repository; replayed locally')
     with zipfile.ZipFile(ROOT/'Mediscope_v182_Muse_audit.zip') as z,zipfile.ZipFile(ROOT/'Mediscope v182 監査結果ZIP.zip') as a,zipfile.ZipFile(ROOT/'v182-discovery-report.zip') as c:
         obs={o['facility']['facility_id']:o for o in map(json.loads,c.read('observations.jsonl').splitlines())};cls.cases={}
         for n in ('01','02','04'):
