@@ -76,6 +76,7 @@ def annotate_evidence(bundle,page):
         if e["text"]!=u["text"] or e["unit_kind"]!=u["kind"]:
             raise ValueError("source unit mismatch")
         e["structure"]={k:deepcopy(u.get(k)) for k in ("structure_integrity","table_id","row_index","heading_path")}
+        e["structure"].update(page_url=page["url"],checked_at=page["checked_at"])
         if u["kind"]=="table_row":e["structure"]["cells"]=deepcopy(u["cells"])
         if not page.get("structure_integrity",False) or page.get("truncated"):
             e["structure"]["structure_integrity"]=False
@@ -84,6 +85,7 @@ def annotate_evidence(bundle,page):
 def same_table(a,b):
     """Only structural relationship; neither a job pair nor a vacancy verdict."""
     if not a.get("structure_integrity") or not b.get("structure_integrity"):return False
+    if not a.get("page_url") or not a.get("checked_at") or a["page_url"]!=b.get("page_url") or a["checked_at"]!=b.get("checked_at"):return False
     if not a.get("table_id") or a["table_id"]!=b.get("table_id"):return False
     if a.get("heading_path")!=b.get("heading_path"):return False
     return isinstance(a.get("row_index"),int) and isinstance(b.get("row_index"),int) and a["row_index"]!=b["row_index"]
