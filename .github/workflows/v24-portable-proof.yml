@@ -1,0 +1,27 @@
+name: Mediscope v2.4 portable proof tests
+on:
+  pull_request:
+    paths:
+      - 'v24_detail.py'
+      - 'tests/test_v24_detail.py'
+      - '.github/workflows/v24-portable-proof.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Offline proof regression
+        run: |
+          python3 -m unittest discover -s tests -p 'test_v24_detail.py' -v
+          python3 -m unittest discover -s tests -p 'test_v23_structure.py' -v
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v24-portable-proof-source
+          path: |
+            v24_detail.py
+            tests/test_v24_detail.py
+          retention-days: 14
