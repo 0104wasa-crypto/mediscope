@@ -1,0 +1,25 @@
+name: V1.7 frozen source export for offline validation
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/v17-audit-source-export.yml'
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fac27a54cac59ca3cfc874c861fc992e1a674923
+          persist-credentials: false
+      - name: Export frozen tracked Python and validation sources only
+        run: |
+          git archive --format=zip --output=frozen-v17-source.zip HEAD '*.py' validation/
+          git rev-parse HEAD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frozen-v17-source
+          path: frozen-v17-source.zip
+          retention-days: 1
