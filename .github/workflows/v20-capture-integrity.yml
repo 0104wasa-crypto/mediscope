@@ -1,0 +1,49 @@
+name: Mediscope v2.0 capture integrity
+on:
+  pull_request:
+    paths:
+      - 'pilot_v20_capture.py'
+      - 'tests/test_v20_capture.py'
+      - '.github/workflows/v20-capture-integrity.yml'
+  workflow_dispatch:
+    inputs:
+      free_confirmed:
+        type: boolean
+        default: false
+        description: Confirm remaining free GitHub allowance; no paid AI API
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && 'discovery-pilot' || format('v20-ci-{0}', github.ref) }}
+  cancel-in-progress: false
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Offline capture integrity regression
+        run: |
+          python3 -m py_compile pilot_v20_capture.py
+          python3 -m unittest discover -s tests -p 'test_v20_capture.py' -v
+          python3 -m unittest discover -s tests -p 'test_v19_holdout.py' -v
+          python3 -m unittest discover -s tests -p 'test_v182_discovery.py' -v
+          python3 -m unittest discover -s tests -p 'test_v16_discovery_evidence.py' -v
+          python3 -m unittest discover -s tests -p 'test_clinic_discovery.py' -v
+      - name: Require free allowance confirmation
+        if: github.event_name == 'workflow_dispatch' && !inputs.free_confirmed
+        run: exit 1
+      - name: Recapture seven structurally affected facilities
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        env:
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          V20_FREE_CONFIRMED: 'yes'
+        run: python3 pilot_v20_capture.py --minutes 20
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'workflow_dispatch'
+        with:
+          name: v20-capture-integrity-report
+          path: v20_capture_report/
+          retention-days: 14
+          if-no-files-found: error
