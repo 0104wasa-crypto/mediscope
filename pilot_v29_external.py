@@ -8,6 +8,15 @@ import hospital_live_review as live
 import pilot_v182 as v182
 from pilot_v15 import blind_meta
 from pilot_v23 import FetcherV23
+from capture_integrity_v292 import error_kind,diagnostics
+from table_conditions_v292 import observation_certificates
+
+class IntegrityFetcher(FetcherV23):
+    def page(self,url):
+        final,page=super().page(url)
+        reason=error_kind(page.all_text)
+        if reason:raise live.Deferred(reason)
+        return final,page
 from structured_evidence_v13 import analyze,identity,norm,address_key,phones
 from external_policy_v29 import select_root,profile_only,APPROVED_EDGE,can_navigate_reviewed_root,homepage_gate
 SKIP=v25.SKIP;skipped=v25.skipped;APPROVED=set()
@@ -55,7 +64,7 @@ def capture(api,row,denied,deadline,locks):
         if time.monotonic()>=deadline:return {"reason":"time_budget","manual_leads":[]}
         with locks.get(root):
             result=clinic.process(api,{"facility_id":fid,"input_url":root,"facilities":root_fac},denied,deadline,
-                fetcher=FetcherV23,facility_types=("clinic","hospital"),seed_urls=(),page_parser=parser,
+                fetcher=IntegrityFetcher,facility_types=("clinic","hospital"),seed_urls=(),page_parser=parser,
                 homepage_match=(lambda fac,p:homepage_gate(identity(f,p)["homepage_candidate"],ext,navigation_authorized)),
                 link_ranker=lambda p,u:links_for(p,u,f["website"],ext,APPROVED,fid),
                 page_limit=8 if ext else 12,lead_limit=200)
@@ -64,7 +73,7 @@ def capture(api,row,denied,deadline,locks):
             result["routing_result_status"]=result.get("status")
             if result.get("status") not in ("blocked","error","needs_official_url"):
                 result["status"]="manual_review"
-                result["official_status"]="reviewed_route_navigation_only"
+                result["official_status"]="unavailable" if result.get("reason")=="upstream_application_error" else "reviewed_route_navigation_only"
         roots.append({"root_url":root,"provenance":provenance,"source_edge":source_edge,"result":result})
         return result
     base=visit(f["website"],"master")
@@ -89,6 +98,9 @@ def main():
     if os.environ.get("V29_FREE_CONFIRMED")!="yes" or not 5<=a.minutes<=15:p.error("confirm remaining free allowance")
     v27.install();v25.capture=capture;v25.discover.UA="MediscopePilot/1.6"
     out=Path("v29_external_report");v25.run(v25.discover.api,rows,out,a.minutes)
-    sp=out/"summary.json";s=json.loads(sp.read_text(encoding="utf-8"));s.update(experiment="2.9-reviewed-external-development",independent_accuracy_verified=False);sp.write_text(json.dumps(s,ensure_ascii=False,indent=2),encoding="utf-8")
+    sp=out/"summary.json";s=json.loads(sp.read_text(encoding="utf-8"));s.update(experiment="2.9.2-reviewed-external-development",independent_accuracy_verified=False);sp.write_text(json.dumps(s,ensure_ascii=False,indent=2),encoding="utf-8")
+    obs=[json.loads(line) for line in (out/"observations.jsonl").read_text(encoding="utf-8").splitlines()]
+    (out/"capture_integrity.json").write_text(json.dumps([diagnostics(o) for o in obs],ensure_ascii=False,indent=2),encoding="utf-8")
+    (out/"table_condition_certificates.json").write_text(json.dumps(observation_certificates(obs),ensure_ascii=False,indent=2),encoding="utf-8")
     shutil.make_archive("v29-external-capture","zip",root_dir=out)
 if __name__=="__main__":main()
