@@ -33,3 +33,16 @@ PROFILE=re.compile(r"(?:医師|医員|医局)(?:の)?(?:ご|御)?紹介|医師�
 def profile_only(label):
     s=unicodedata.normalize("NFKC",label)
     return bool(PROFILE.search(s) and not re.search(r"採用|募集|求人",s))
+
+def can_navigate_reviewed_root(fid,root,edge,pages,master_result,denied):
+    """Routing authority only, never a facility identity or job-scope proof."""
+    if not isinstance(edge,dict) or root!=edge.get("url"):
+        return False
+    fresh=select_root(fid,pages,master_result,denied)
+    return fresh is not None and fresh==edge
+
+def homepage_gate(identity_candidate,external,navigation_authorized):
+    """For an authorized recruitment root allow traversal even without identity.
+    Master homepage identity checks remain mandatory.
+    """
+    return bool(navigation_authorized) if external else bool(identity_candidate)
