@@ -42,7 +42,7 @@ jobs:
       - name: Capture the fixed 100 facilities
         if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
         env:
-          SUPABASE_URL: https://fwhzstchvkkqiyyfpj.supabase.co
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           V19_FREE_CONFIRMED: 'yes'
         run: python3 pilot_v19.py --minutes 40
