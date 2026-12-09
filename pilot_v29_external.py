@@ -9,6 +9,7 @@ import pilot_v182 as v182
 from pilot_v15 import blind_meta
 from pilot_v23 import FetcherV23
 from capture_integrity_v292 import error_kind,diagnostics
+from table_conditions_v292 import observation_certificates
 
 class IntegrityFetcher(FetcherV23):
     def page(self,url):
@@ -100,5 +101,6 @@ def main():
     sp=out/"summary.json";s=json.loads(sp.read_text(encoding="utf-8"));s.update(experiment="2.9.2-reviewed-external-development",independent_accuracy_verified=False);sp.write_text(json.dumps(s,ensure_ascii=False,indent=2),encoding="utf-8")
     obs=[json.loads(line) for line in (out/"observations.jsonl").read_text(encoding="utf-8").splitlines()]
     (out/"capture_integrity.json").write_text(json.dumps([diagnostics(o) for o in obs],ensure_ascii=False,indent=2),encoding="utf-8")
+    (out/"table_condition_certificates.json").write_text(json.dumps(observation_certificates(obs),ensure_ascii=False,indent=2),encoding="utf-8")
     shutil.make_archive("v29-external-capture","zip",root_dir=out)
 if __name__=="__main__":main()
