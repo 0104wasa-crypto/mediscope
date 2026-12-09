@@ -1,5 +1,5 @@
 import unittest,copy
-from external_policy_v29 import approved_edge,select_root,profile_only,APPROVED_EDGE
+from external_policy_v29 import approved_edge,select_root,profile_only,APPROVED_EDGE,can_navigate_reviewed_root,homepage_gate
 FID,SRC,DST,LABEL=APPROVED_EDGE
 def fixture():
     edge={"from_url":SRC,"url":DST,"link_label":LABEL,"score":65}
@@ -38,4 +38,23 @@ class Tests(unittest.TestCase):
         p,e=fixture();self.assertEqual(select_root(FID,[p],{"status":"recruitment_found","official_status":"verified_name_match"},set()),{k:e[k] for k in ("from_url","url","link_label")})
     def test_profile(self):
         self.assertTrue(profile_only("医師のご紹介"));self.assertFalse(profile_only("医師募集・ご紹介"))
+    def test_verified_route_without_destination_identity(self):
+        p,e=fixture();base={"status":"recruitment_found","official_status":"verified_name_match"}
+        edge=select_root(FID,[p],base,set())
+        self.assertTrue(can_navigate_reviewed_root(FID,DST,edge,[p],base,set()))
+        self.assertTrue(homepage_gate(False,True,True))
+    def test_master_identity_still_mandatory(self):
+        self.assertFalse(homepage_gate(False,False,True))
+        self.assertTrue(homepage_gate(True,False,False))
+    def test_external_identity_not_authorization(self):
+        self.assertFalse(homepage_gate(True,True,False))
+    def test_changed_root_and_deny(self):
+        p,e=fixture();base={"status":"recruitment_found","official_status":"verified_name_match"}
+        edge=select_root(FID,[p],base,set())
+        self.assertFalse(can_navigate_reviewed_root(FID,DST+"/other",edge,[p],base,set()))
+        self.assertFalse(can_navigate_reviewed_root(FID,DST,edge,[p],base,{"recruit.saikazo.org"}))
+    def test_removed_edge(self):
+        p,e=fixture();base={"status":"recruitment_found","official_status":"verified_name_match"}
+        edge=select_root(FID,[p],base,set());p["observed_links"]=[]
+        self.assertFalse(can_navigate_reviewed_root(FID,DST,edge,[p],base,set()))
 if __name__=="__main__":unittest.main()
