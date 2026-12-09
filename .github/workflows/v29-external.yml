@@ -1,0 +1,55 @@
+name: Mediscope v2.9 reviewed external development
+on:
+  pull_request:
+    paths:
+      - 'external_policy_v29.py'
+      - 'pilot_v29_external.py'
+      - 'test_external_policy_v29.py'
+      - '.github/workflows/v29-external.yml'
+  workflow_dispatch:
+    inputs:
+      free_confirmed:
+        type: boolean
+        default: false
+        description: Confirm remaining free GitHub minutes and paid overage disabled
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && 'discovery-pilot' || format('v29-ci-{0}', github.ref) }}
+  cancel-in-progress: false
+jobs:
+  development:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || 20 }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Offline tests
+        run: |
+          python3 -m py_compile pilot_v29_external.py external_policy_v29.py
+          python3 -m unittest -v test_external_policy_v29 test_discovery_v27
+          python3 -m unittest discover -s tests -p 'test_v25_holdout.py' -v
+          python3 -m unittest discover -s tests -p 'test_v23_structure.py' -v
+          python3 pilot_v29_external.py --prepare-only
+      - name: Require free allowance
+        if: github.event_name == 'workflow_dispatch' && !inputs.free_confirmed
+        run: exit 1
+      - name: One reviewed official edge development capture
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        env:
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          V29_FREE_CONFIRMED: 'yes'
+        run: python3 pilot_v29_external.py --minutes 15
+      - name: Prepare Muse packets
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        run: python3 engine_v25/v25_pipeline.py prepare --capture v29-external-capture.zip --out v29-external-Muse.zip
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        with:
+          name: v29-external-development-report
+          path: |
+            v29_external_report/
+            v29-external-capture.zip
+            v29-external-Muse.zip
+          retention-days: 14
+          if-no-files-found: error
