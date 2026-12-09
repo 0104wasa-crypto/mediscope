@@ -68,6 +68,7 @@ def links_for(page,base,master,external=False,approvals=(),fid=""):
             # and never prove the job's facility by themselves.
             if not external and not scope_path(u,master):continue
             score=v16.priority(u,label,base)
+            if score==20:score=30
             if IDENTITY_LINK.fullmatch(label) or IDENTITY_PATH.search(path):
                 score=max(score or 0,26 if not external else 12)
             if NURSE_GATE.fullmatch(label) or NURSE_PATH.search(path):
@@ -88,7 +89,7 @@ def capture(api,row,denied,deadline,locks):
     rows=api("facilities",{"select":"facility_id,facility_type,name,address,website,website_url_valid,phone,prefecture","facility_id":"eq."+fid})
     if len(rows)!=1 or any(rows[0].get(k)!=row[k] for k in blind_meta(row)):return skipped(row,"master_changed")
     f=rows[0];pages=[];roots=[];external=set();seen_urls=set()
-    def visit(root,provenance):
+    def visit(root,provenance,source_edge=None):
         ext=provenance!="master"
         root_fac=dict(f,website=root,website_url_valid=True if ext else f["website_url_valid"])
         def parser(url,page,name,link,checked):
@@ -106,6 +107,7 @@ def capture(api,row,denied,deadline,locks):
             if url not in seen_urls:
                 pages.append(dict(url=url,checked_at=checked.isoformat(),root_url=root,root_provenance=provenance,
                     from_url=(link or {}).get("from_url"),link_label=(link or {}).get("link_label",""),
+                    requested_url=(link or {}).get("url",root),external_source_edge=source_edge,
                     observed_links=candidates[:200],identity_context=list(dict.fromkeys(context))[:60],
                     recruitment_record_observed=bool(rec),units=page.structure.units,**st))
                 seen_urls.add(url)
@@ -117,7 +119,7 @@ def capture(api,row,denied,deadline,locks):
                 homepage_match=(lambda fac,p:True) if ext else (lambda fac,p:identity(f,p)["homepage_candidate"]),
                 link_ranker=lambda p,u:links_for(p,u,f["website"],ext,APPROVED,fid),
                 page_limit=8 if ext else 12,lead_limit=200)
-        roots.append({"root_url":root,"provenance":provenance,"result":result})
+        roots.append({"root_url":root,"provenance":provenance,"source_edge":source_edge,"result":result})
         return result
     base=visit(f["website"],"master")
     if base.get("status") not in ("blocked","error") and live.host(f["website"]) not in denied:
@@ -127,7 +129,7 @@ def capture(api,row,denied,deadline,locks):
             h=live.host(dest)
             if h in used or h in denied:continue
             if len(used)>=2:break
-            used.add(h);visit(dest,"reviewed_external_link")
+            used.add(h);visit(dest,"reviewed_external_link",{"from_url":source,"url":dest,"link_label":label})
     manual=[];keys=set()
     for r in roots:
         for l in r["result"].get("manual_leads",[]):
