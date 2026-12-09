@@ -9,14 +9,14 @@ import pilot_v182 as v182
 from pilot_v15 import blind_meta
 from pilot_v23 import FetcherV23
 from structured_evidence_v13 import analyze,identity,norm,address_key,phones
-from external_policy_v29 import select_root,profile_only
+from external_policy_v29 import select_root,profile_only,APPROVED_EDGE
 SKIP=v25.SKIP;skipped=v25.skipped;APPROVED=set()
 
 def is_form(u,label=""):
     return v25.is_form(u,label)
 
 def links_for(page,base,master,external=False,approvals=(),fid=""):
-    root=base if external else master
+    root=APPROVED_EDGE[2] if external else master
     # Scope the ordinary ranker to the reviewed external host for navigation only.
     # Fetcher still enforces its own root and never follows another host.
     return [x for x in v25.links_for(page,base,root,False,(),fid)
