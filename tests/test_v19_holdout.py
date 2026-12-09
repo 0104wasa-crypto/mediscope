@@ -41,4 +41,14 @@ class HoldoutTests(unittest.TestCase):
     q,o=self.fixture();fs,_=p.audit_facilities(q,o);fs[0]["sources"][0]["evidence"][0]["text"]="x"*(p.MAX_BYTES+1)
     with tempfile.TemporaryDirectory() as d:
         self.assertTrue(p.packets(fs,d)[0]["oversized_single_facility"])
+ def test_workflow_project_matches_api_guard(self):
+    import re
+    from unittest.mock import patch
+    workflow=Path(".github/workflows/v19-holdout.yml").read_text(encoding="utf-8")
+    url=re.search(r"(?m)^\s*SUPABASE_URL:\s*(\S+)\s*$",workflow).group(1)
+    # Exercise the actual API guard without opening a network connection or loading real credentials.
+    with patch.dict(p.os.environ,{"SUPABASE_URL":url,"SUPABASE_SERVICE_ROLE_KEY":"sb_secret_offline_test"}), patch.object(p.discover,"build_opener") as opener:
+        opener.return_value.open.return_value.__enter__.return_value.read.return_value=b"[]"
+        self.assertEqual(p.discover.api("facilities",{"select":"facility_id","limit":1}),[])
+        opener.return_value.open.assert_called_once()
 if __name__=="__main__":unittest.main()
