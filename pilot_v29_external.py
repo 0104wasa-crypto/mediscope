@@ -9,7 +9,7 @@ import pilot_v182 as v182
 from pilot_v15 import blind_meta
 from pilot_v23 import FetcherV23
 from structured_evidence_v13 import analyze,identity,norm,address_key,phones
-from external_policy_v29 import select_root,profile_only,APPROVED_EDGE
+from external_policy_v29 import select_root,profile_only,APPROVED_EDGE,can_navigate_reviewed_root,homepage_gate
 SKIP=v25.SKIP;skipped=v25.skipped;APPROVED=set()
 
 def is_form(u,label=""):
@@ -29,8 +29,11 @@ def capture(api,row,denied,deadline,locks):
     rows=api("facilities",{"select":"facility_id,facility_type,name,address,website,website_url_valid,phone,prefecture","facility_id":"eq."+fid})
     if len(rows)!=1 or any(rows[0].get(k)!=row[k] for k in blind_meta(row)):return skipped(row,"master_changed")
     f=rows[0];pages=[];roots=[];seen_urls=set()
-    def visit(root,provenance,source_edge=None):
+    def visit(root,provenance,source_edge=None,master_result=None):
         ext=provenance!="master"
+        navigation_authorized=ext and can_navigate_reviewed_root(fid,root,source_edge,pages,master_result,denied)
+        if ext and not navigation_authorized:
+            return {"status":"manual_review","reason":"external_route_not_authorized","manual_leads":[]}
         root_fac=dict(f,website=root,website_url_valid=True if ext else f["website_url_valid"])
         def parser(url,page,name,link,checked):
             rec=clinic.page_record(url,page,name,link,checked);st=analyze(page,f,checked)
@@ -53,15 +56,21 @@ def capture(api,row,denied,deadline,locks):
         with locks.get(root):
             result=clinic.process(api,{"facility_id":fid,"input_url":root,"facilities":root_fac},denied,deadline,
                 fetcher=FetcherV23,facility_types=("clinic","hospital"),seed_urls=(),page_parser=parser,
-                homepage_match=(lambda fac,p:identity(f,p)["homepage_candidate"]),
+                homepage_match=(lambda fac,p:homepage_gate(identity(f,p)["homepage_candidate"],ext,navigation_authorized)),
                 link_ranker=lambda p,u:links_for(p,u,f["website"],ext,APPROVED,fid),
                 page_limit=8 if ext else 12,lead_limit=200)
+        if ext:
+            result["navigation_authorized_only"]=True
+            result["routing_result_status"]=result.get("status")
+            if result.get("status") not in ("blocked","error","needs_official_url"):
+                result["status"]="manual_review"
+                result["official_status"]="reviewed_route_navigation_only"
         roots.append({"root_url":root,"provenance":provenance,"source_edge":source_edge,"result":result})
         return result
     base=visit(f["website"],"master")
     edge=select_root(fid,pages,base,denied)
     if edge is not None and time.monotonic()<deadline:
-        visit(edge["url"],"reviewed_external_link",edge)
+        visit(edge["url"],"reviewed_external_link",edge,base)
     manual=[];keys=set()
     for r in roots:
         for l in r["result"].get("manual_leads",[]):
