@@ -1,0 +1,60 @@
+name: Mediscope v2.8 frozen blind holdout
+on:
+  pull_request:
+    paths:
+      - 'pilot_v28.py'
+      - 'validation/v28_holdout_cohort.json'
+      - '.github/workflows/v28-holdout.yml'
+  workflow_dispatch:
+    inputs:
+      free_confirmed:
+        type: boolean
+        default: false
+        description: Confirm remaining free GitHub allowance and paid overage disabled
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && 'discovery-pilot' || format('v28-ci-{0}', github.ref) }}
+  cancel-in-progress: false
+jobs:
+  holdout:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || 42 }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Offline regression and frozen cohort validation
+        run: |
+          python3 -m py_compile pilot_v28.py
+          python3 -m unittest -v test_discovery_v27
+          python3 -m unittest discover -s tests -p 'test_v25_holdout.py' -v
+          python3 -m unittest discover -s tests -p 'test_v23_structure.py' -v
+          python3 -m unittest discover -s engine_v25 -v
+          python3 pilot_v28.py --prepare-only
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v28-independent-input
+          path: v28_independent/
+          retention-days: 14
+      - name: Require confirmed free allowance
+        if: github.event_name == 'workflow_dispatch' && !inputs.free_confirmed
+        run: exit 1
+      - name: Capture frozen facilities
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        env:
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          V28_FREE_CONFIRMED: 'yes'
+        run: python3 pilot_v28.py --minutes 35
+      - name: Build blinded Muse packets
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        run: python3 engine_v25/v25_pipeline.py prepare --capture v28-capture.zip --out v28-Muse.zip
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        with:
+          name: v28-capture-report
+          path: |
+            v28_capture_report/
+            v28-capture.zip
+            v28-Muse.zip
+          retention-days: 14
+          if-no-files-found: error
