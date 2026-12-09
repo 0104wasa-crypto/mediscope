@@ -48,9 +48,20 @@ class TestDetail(unittest.TestCase):
         f,a,o=fixture();f["sources"][1]["evidence"][0]["text"]="fake"
         with self.assertRaises(ValueError):prove(f,a,o)
     def test_duplicate_label(self):
-        f,a,o=fixture();u=copy.deepcopy(o["pages"][2]["units"][4:6]);o["pages"][2]["units"]+=u;self.assertIsNone(prove(f,a,o)[0]["proof"])
+        f,a,o=fixture();u=copy.deepcopy(o["pages"][2]["units"][4:6]);o["pages"][2]["units"]+=u
+        for i,v in enumerate(u,12):f["sources"][1]["evidence"].append({"id":f"E{i+1:04d}","source_index":i,"text":v["text"],"unit_kind":v["kind"]})
+        self.assertIsNone(prove(f,a,o)[0]["proof"])
     def test_fallback(self):
         f,a,o=fixture();o["pages"][2]["fallback_mode"]="legacy_body_review_only";self.assertIsNone(prove(f,a,o)[0]["proof"])
     def test_role_not_physician(self):
         f,a,o=fixture();set_text(f,o,3,"医師事務");self.assertIsNone(prove(f,a,o)[0]["proof"])
+    def test_omitted_unit(self):
+        f,a,o=fixture();f["sources"][1]["evidence"].pop()
+        with self.assertRaises(ValueError):prove(f,a,o)
+    def test_unreviewed_master_fallback(self):
+        f,a,o=fixture();o["pages"][0]["fallback_mode"]="legacy_body_review_only"
+        self.assertIsNone(prove(f,a,o)[0]["proof"])
+    def test_stale_master(self):
+        f,a,o=fixture();v="2025年12月現在、架空クリニックでは医師を随時募集しています。";o["pages"][0]["units"][0]["text"]=v;f["sources"][0]["evidence"][0]["text"]=v
+        self.assertIsNone(prove(f,a,o)[0]["proof"])
 if __name__=="__main__":unittest.main()
