@@ -53,7 +53,7 @@ def capture(api,row,denied,deadline,locks):
     if live.host(row["website"]) in denied:return skipped(row,"denied_host_no_retry")
     rows=api("facilities",{"select":"facility_id,facility_type,name,address,website,website_url_valid,phone,prefecture","facility_id":"eq."+fid})
     if len(rows)!=1 or any(rows[0].get(k)!=row[k] for k in blind_meta(row)):return skipped(row,"master_changed")
-    f=rows[0];pages=[];roots=[];external=set();seen_urls=set()
+    f=rows[0];pages=[];roots=[];seen_urls=set()
     def visit(root,provenance,source_edge=None):
         ext=provenance!="master"
         root_fac=dict(f,website=root,website_url_valid=True if ext else f["website_url_valid"])
@@ -65,10 +65,6 @@ def capture(api,row,denied,deadline,locks):
             parts=[norm(t) for t in page.all_parts if norm(t)]
             context=[t for t in parts if live.name_match(f["name"],t) or (len(target_phone) in (10,11) and target_phone in phones(t)) or (len(address_key(f["address"]))>=10 and address_key(f["address"]) in address_key(t)) or re.search(r"〒|所在地|住所|アクセス|電話番号|TEL",t,re.I)]
             candidates=links_for(page,url,f["website"],ext,APPROVED,fid)
-            # Only exact observed edges, no database seeds masquerading as links.
-            if not ext and st['identity']['whole_page'].get('name'):
-                for x in candidates:
-                    if False:raise AssertionError("no approved external roots in this cohort")
             if url not in seen_urls:
                 pages.append(dict(url=url,checked_at=checked.isoformat(),root_url=root,root_provenance=provenance,
                     from_url=(link or {}).get("from_url"),link_label=(link or {}).get("link_label",""),
@@ -88,14 +84,6 @@ def capture(api,row,denied,deadline,locks):
         roots.append({"root_url":root,"provenance":provenance,"source_edge":source_edge,"result":result})
         return result
     base=visit(f["website"],"master")
-    if external and base.get("status") not in ("blocked","error") and base.get("official_status")=="verified_name_match" and live.host(f["website"]) not in denied:
-        # Max two reviewed roots; never follow further external origins from group sites.
-        used=set()
-        for source,dest,label in sorted(external):
-            h=live.host(dest)
-            if h in used or h in denied:continue
-            if len(used)>=2:break
-            used.add(h);visit(dest,"reviewed_external_link",{"from_url":source,"url":dest,"link_label":label})
     manual=[];keys=set()
     for r in roots:
         for l in r["result"].get("manual_leads",[]):
