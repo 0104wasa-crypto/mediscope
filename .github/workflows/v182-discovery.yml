@@ -1,0 +1,49 @@
+name: Mediscope v1.8.2 targeted development discovery
+on:
+  pull_request:
+    paths:
+      - 'pilot_v182.py'
+      - 'tests/test_v182_discovery.py'
+      - 'validation/v182_discovery.md'
+      - '.github/workflows/v182-discovery.yml'
+  workflow_dispatch:
+    inputs:
+      free_confirmed:
+        type: boolean
+        default: false
+        description: Confirm remaining free GitHub allowance; no paid AI API
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && 'discovery-pilot' || format('v182-ci-{0}', github.ref) }}
+  cancel-in-progress: false
+jobs:
+  discovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Offline regression
+        run: |
+          python3 -m py_compile pilot_v182.py
+          python3 -m unittest discover -s tests -p 'test_v182_discovery.py' -v
+          python3 -m unittest discover -s tests -p 'test_v16_discovery_evidence.py' -v
+          python3 -m unittest discover -s tests -p 'test_clinic_discovery.py' -v
+          python3 -m unittest discover -s tests -p 'test_hospital_live_review.py' -v
+      - name: Require free allowance confirmation
+        if: github.event_name == 'workflow_dispatch' && !inputs.free_confirmed
+        run: exit 1
+      - name: Capture development misses
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        env:
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          V182_FREE_CONFIRMED: 'yes'
+        run: python3 pilot_v182.py --minutes 30
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'workflow_dispatch'
+        with:
+          name: v182-discovery-report
+          path: v182_report/
+          retention-days: 14
+          if-no-files-found: error
