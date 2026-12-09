@@ -68,12 +68,14 @@ def path_to(obs,target):
         prev=pages.get(parent)
         if not prev or not any(x.get("from_url")==parent and x.get("url")==p.get("requested_url") for x in prev.get("observed_links",[])):return None
         if prev.get("root_provenance")==p.get("root_provenance") and host(prev["url"])!=host(p["url"]):return None
+        if prev.get("root_provenance")!=p.get("root_provenance") and not (prev.get("root_provenance")=="master" and p.get("root_provenance")=="reviewed_external_link" and not p.get("from_url")):return None
         p=prev
     return None
 
 def literal_index(f,obs):
     if f["facility"]!=obs["facility"]:raise ValueError("facility metadata drift")
-    pages={p["url"]:p for p in obs["pages"]};out={};source_ids=set()
+    pages={p["url"]:p for p in obs["pages"]};out={};source_ids=set();covered=set()
+    if len(pages)!=len(obs["pages"]):raise ValueError("duplicate observed page")
     for s in f["sources"]:
         if s["source_id"] in source_ids:raise ValueError("duplicate source")
         source_ids.add(s["source_id"])
@@ -84,7 +86,9 @@ def literal_index(f,obs):
             if not isinstance(i,int) or not 0<=i<len(p["units"]):raise ValueError("bad source offset")
             u=p["units"][i];ref=s["source_id"]+":"+e["id"]
             if ref in out or u["text"]!=e["text"] or u["kind"]!=e["unit_kind"]:raise ValueError("literal mismatch")
-            out[ref]=(s,p,u,i)
+            out[ref]=(s,p,u,i);covered.add((p["url"],i))
+    expected={(p["url"],i) for p in obs["pages"] for i in range(len(p["units"]))}
+    if covered!=expected:raise ValueError("incomplete captured unit coverage")
     return out
 def prove(f,answer,obs):
     """Process whole facility. Returns one record per answer job, no promotions
@@ -136,7 +140,8 @@ def detail(f,j,obs,idx,refs):
         role=ROLE.fullmatch(norm(fields["role"][2]))
         if not role or (role[1] and role[1]!=em) or norm(fields["employment"][2])!=em:continue
         if norm(fields["site"][2]) not in ns:continue
-        master=addr(f["facility"]["address"]);actual=addr(fields["address"][2])
+        try:master=addr(f["facility"]["address"]);actual=addr(fields["address"][2])
+        except (ValueError,TypeError):continue
         if len(master)<12 or not re.search(r"\d+-\d+",master) or master!=actual:continue
         def local(k):
             return {idx[r][3] for r in refs[k] if idx[r][1]["url"]==url}
@@ -146,6 +151,7 @@ def detail(f,j,obs,idx,refs):
         # general physician recruitment wording; a generic apply button alone fails.
         local_open=[r for r in refs["status_refs"] if idx[r][1]["url"]==url and OPEN.search(norm(idx[r][2]["text"])) and not BAD.search(norm(idx[r][2]["text"]))]
         master_open=[r for r in refs["status_refs"] if idx[r][1].get("root_provenance")=="master" and idx[r][1]["url"] in chain and checked(idx[r][1])==checked(p) and any(n in norm(idx[r][2]["text"]) for n in ns) and "医師" in idx[r][2]["text"] and OPEN.search(norm(idx[r][2]["text"])) and not BAD.search(norm(idx[r][2]["text"])) and not CLOSE.search(norm(idx[r][2]["text"]))]
+        master_open=[r for r in master_open if idx[r][1].get("fallback_mode")=="none" and not idx[r][1].get("truncated") and idx[r][0].get("source_order_verified") is not False and not past(norm(idx[r][2]["text"]),checked(p))]
         if not local_open or not master_open:continue
         return {"kind":"explicit_corporate_detail","url":url,"observed_date":checked(p),"chain":chain,"role":fields["role"][2],"workplace":fields["site"][2],"address":fields["address"][2],"employment":em,"specialty":None,"status_refs":sorted(local_open+master_open),"field_indices":{k:[v[0],v[1]] for k,v in fields.items()},"specialty_relation_verified":False,"auto_publish":False}
     return None
