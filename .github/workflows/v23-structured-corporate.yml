@@ -1,0 +1,49 @@
+name: Mediscope v2.3 structure and corporate routes
+on:
+  pull_request:
+    paths:
+      - 'pilot_v23.py'
+      - 'v23_structure.py'
+      - 'tests/test_v23_structure.py'
+      - '.github/workflows/v23-structured-corporate.yml'
+      - 'validation/v23_protocol.md'
+  workflow_dispatch:
+    inputs:
+      free_confirmed:
+        type: boolean
+        default: false
+        description: Confirm remaining free GitHub allowance; no paid AI API
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && 'discovery-pilot' || format('v23-ci-{0}', github.ref) }}
+  cancel-in-progress: false
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Offline structural and safety regression
+        run: |
+          python3 -m py_compile v23_structure.py pilot_v23.py
+          for pattern in 'test_v23_structure.py' 'test_v20_capture.py' 'test_v19_holdout.py' 'test_v182_discovery.py' 'test_v16_discovery_evidence.py' 'test_clinic_discovery.py'; do
+            python3 -m unittest discover -s tests -p "$pattern" -v
+          done
+      - name: Require free allowance confirmation
+        if: github.event_name == 'workflow_dispatch' && !inputs.free_confirmed
+        run: exit 1
+      - name: Capture twelve development facilities
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        env:
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          V23_FREE_CONFIRMED: 'yes'
+        run: python3 pilot_v23.py --minutes 35
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'workflow_dispatch'
+        with:
+          name: v23-structured-corporate-report
+          path: v23_capture_report/
+          retention-days: 14
+          if-no-files-found: error
