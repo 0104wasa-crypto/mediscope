@@ -30,6 +30,8 @@ class ConditionTests(unittest.TestCase):
   x=p();x['truncated']=True;self.assertFalse(horizontal(x))
  def test_blocks(self):
   r=blocks(b());self.assertEqual([x['employment_class'] for x in r],['常勤','非常勤']);self.assertNotIn('給与',r[0]['fields_literal']);self.assertNotIn('年俸',r[1]['fields_literal'])
+ def test_core_without_hours_or_pay(self):
+  x=b();x['units']=x['units'][:3];x['unit_count']=3;r=blocks(x);self.assertEqual(len(r),1);self.assertEqual(r[0]['core_indices'],[1,2])
  def test_duplicate_field(self):
   x=b();x['units'][5]['text']='勤務時間：8時';self.assertEqual(len(blocks(x)),1)
  def test_no_cross_block(self):
@@ -81,6 +83,8 @@ class JoinTests(unittest.TestCase):
     q,s,pm,i,c,j=fixture();self.assertRaises(ValueError,evidence_index,{'page_index':[pm],'sources':[s,s]},{q['url']:q})
  def test_block_employment_not_crossed(self):
     c={'kind':'explicit_employment_block','source_units':[{'index':0},{'index':5},{'index':7},{'index':8}]};self.assertEqual(anchor_indices(c),{5,7,8})
+ def test_core_anchor_excludes_optional_pay(self):
+    c={'kind':'explicit_employment_block','source_units':[{'index':0},{'index':5},{'index':7},{'index':8}],'core_indices':[5,7]};self.assertEqual(anchor_indices(c),{5,7})
  def test_training_flag(self):
     q,s,pm,i,c,j=fixture();j['axes']['citations']['S01:E0']['text']='専攻医';self.assertIn('training_role_review',flags(j))
 if __name__=='__main__':unittest.main()
