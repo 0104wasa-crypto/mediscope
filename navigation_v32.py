@@ -10,6 +10,7 @@ from discovery_v27 import RECRUIT,PHYS,TRAIN,OTHER,NONJOB,FORM
 from clinic_discovery import clean_link,valid_link,NOT_HIRING
 from hospital_live_review import approved,host
 from pilot_v25 import is_form
+from pilot_v182 import scope_path
 
 ORG=re.compile(r'^[a-z0-9-]+\.(?:or\.jp|ac\.jp|co\.jp|jp|com|net|org)$')
 SUB=r'(?:recruit|recruitment|career|careers|saiyo|saiyou|kyujin|jobs)'
@@ -51,6 +52,7 @@ def observed_links(page,base,root,legacy,external=False):
         if not u or u==base or not valid_link(u):continue
         e={'url':u,'from_url':base,'link_label':label,'score':10}
         k,score=rank_link(e,base)
+        if not external and dns_host(u)==dns_host(root) and not scope_path(u,root) and not (RECRUIT.search(label) and RECRUIT.search(unquote(urlsplit(u).path))):continue
         if score>=65 or (dns_host(u)!=dns_host(root) and RECRUIT.search(label)):
             out.setdefault((u,label),e)
     ranked=[]
@@ -65,7 +67,7 @@ def observed_links(page,base,root,legacy,external=False):
 def traversal(edges,root):
     out={}
     for e in edges:
-        if approved(e['url'],root) and e['score']>0:
+        if approved(e['url'],root) and e['score']>0 and not FILE.search(unquote(urlsplit(e['url']).path)) and not is_form(e['url'],e.get('link_label','')):
             out.setdefault(e['url'],e)
     return list(out.values())
 
