@@ -1,0 +1,64 @@
+name: Mediscope v3.6 focused organization preflight
+on:
+  pull_request:
+    paths:
+      - '*v36.py'
+      - '*v351.py'
+      - '.github/workflows/v36-organization.yml'
+  workflow_dispatch:
+    inputs:
+      free_confirmed:
+        type: boolean
+        default: false
+        description: Confirm at least 15 minutes of free allowance and paid overage disabled
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && 'discovery-pilot' || format('v36-ci-{0}', github.ref) }}
+  cancel-in-progress: false
+jobs:
+  organization-preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || 15 }}
+    env:
+      PYTHONPATH: .:engine_v25
+    steps:
+      - name: Require free allowance
+        if: github.event_name == 'workflow_dispatch' && !inputs.free_confirmed
+        run: exit 1
+      - uses: actions/checkout@v4
+      - name: Offline evidence and route regression
+        run: |
+          python3 -m py_compile pdf_title_v351.py pdf_evidence_v36.py organization_preflight_v36.py pilot_v36.py review_v36.py
+          python3 -m unittest -v test_pdf_title_v351 test_pdf_evidence_v36 test_organization_preflight_v36 test_organization_leads_v35 test_core_bridge_v34 test_frontier_v35 test_pdf_link_refinement_v341 test_python_core_v33 test_pilot_v33 test_navigation_v32 test_core_review_v312 test_external_policy_v31 test_external_policy_v29 test_capture_integrity_v292 test_discovery_v27 test_table_conditions_v292 test_core_v30
+          python3 -m unittest discover -s tests -p 'test_v25_holdout.py' -v
+          python3 -m unittest discover -s tests -p 'test_v23_structure.py' -v
+          python3 -m unittest discover -s engine_v25 -v
+          python3 pilot_v36.py --prepare-only
+      - uses: actions/download-artifact@v4
+        with:
+          name: v35-frontier-development-report
+          run-id: '48548797210'
+          github-token: ${{ github.token }}
+          path: v35_replay_input
+      - name: Verify and replay prior PDF evidence without site requests
+        run: |
+          echo 'd3e53200c1805588c37ae9256157541e336faa6b574fb2d971d392b779e435fc  v35_replay_input/v35-capture.zip' | sha256sum -c -
+          python3 review_v36.py --capture v35_replay_input/v35-capture.zip --out v36_pdf_review
+      - name: Limited corporate route preflight
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        env:
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          V36_FREE_CONFIRMED: 'yes'
+        run: python3 pilot_v36.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v36-organization-preflight-report
+          path: |
+            v36_pdf_review/
+            v36_organization_report/
+          retention-days: 14
+          if-no-files-found: error
