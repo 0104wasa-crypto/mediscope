@@ -52,7 +52,7 @@ def bound_job(j,idx):
 def anchor_indices(c):
     if c['kind']=='shared_employment_table':return {c['role_unit_index'],c['employment_unit_index']}
     if c['kind']=='specialty_table_row':return {c['source_units'][-1]['index']}
-    if c['kind']=='explicit_employment_block':return {x['index'] for x in c['source_units'][1:]}
+    if c['kind']=='explicit_employment_block':return set(c.get('core_indices') or [x['index'] for x in c['source_units'][1:]])
     raise ValueError('unknown condition type')
 def match(c,j,idx):
     if j['facility_id']!=c['facility_id']:return None
@@ -65,7 +65,9 @@ def match(c,j,idx):
     for x in r['status_refs']:
         q,i,v,s,pm=idx[x]
         if q['url']!=purl or q['checked_at']!=time or not anchor or v.get('heading_path',[])[:len(anchor)]!=anchor:continue
-        if c['kind']=='explicit_employment_block' and not min(required)<=i<=max(required):continue
+        if c['kind']=='explicit_employment_block':
+            block_indices=[x['index'] for x in c['source_units'][1:]]
+            if not min(block_indices)<=i<=max(block_indices):continue
         if s.get('fallback_mode')!='none' or pm.get('review_only_form_page'):continue
         if ACTIVE.search(n(v['text'])) and not STOP.search(n(v['text'])):status.append(x)
     conflict=bool(r.get('conflict_refs') or any(STOP.search(n(v['text'])) for v in p['units']))
