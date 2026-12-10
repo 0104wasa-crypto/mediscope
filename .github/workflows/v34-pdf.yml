@@ -1,0 +1,73 @@
+name: Mediscope v3.4 PDF development replay
+on:
+  pull_request:
+    paths:
+      - '*v34.py'
+      - 'test_capture_v34_integration.py'
+      - '.github/workflows/v34-pdf.yml'
+  workflow_dispatch:
+    inputs:
+      free_confirmed:
+        type: boolean
+        default: false
+        description: Confirm at least 45 minutes of free allowance and paid overage disabled
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && 'discovery-pilot' || format('v34-ci-{0}', github.ref) }}
+  cancel-in-progress: false
+jobs:
+  pdf-development:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 10 || 45 }}
+    env:
+      PYTHONPATH: .:engine_v25
+    steps:
+      - name: Require free allowance before setup
+        if: github.event_name == 'workflow_dispatch' && !inputs.free_confirmed
+        run: exit 1
+      - uses: actions/checkout@v4
+      - name: Install PDF tools and synthetic test dependency
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends poppler-utils poppler-data python3-reportlab
+          dpkg-query -W poppler-utils poppler-data python3-reportlab util-linux
+      - name: Verify imported files and generate capture adapter
+        run: |
+          echo 'a01150934308e3edecee2ffdeb165871741529d8cfe2d578d666b0f30fb00e2b  build_capture_v34.py' | sha256sum -c -
+          echo '9b56cbb081dbf3b3eb57924e7718d86895516ffcb62941ce87e087732323c7ab  capture_pdf_v34.py' | sha256sum -c -
+          echo '6e4059a026cae632a60b75c75eb0ead98f453f80af25ab7843d5d945de2451d0  core_bridge_v34.py' | sha256sum -c -
+          echo 'fa631fe834137d4722ac9b536b197ece69fd02c36f73cef9afc988d0c60647e7  navigation_guard_v34.py' | sha256sum -c -
+          echo '44d9f5eaa9a38bff58b019bae24c9a7eb37d122077f84a51e1a372b4c44182f9  pdf_review_v34.py' | sha256sum -c -
+          echo 'dc9029393e8deb4c87bb979ff868b94a498fa769e58b22feebe47e6389c2331e  pilot_v34.py' | sha256sum -c -
+          echo '82b45dd90e863464c82b60e98889142e04401d6d59ff5e006d235fb366dd4fcb  review_v34.py' | sha256sum -c -
+          echo '8cf5bc2f1a990fa58e3113c920b186e659694fc45e1003d2800e7c2066a54f6b  test_core_bridge_v34.py' | sha256sum -c -
+          echo 'ca0e36c8d9565392c4b9974179aeab01aa2cffd046d8f4b9e68d379a908b3b88  test_pdf_review_v34.py' | sha256sum -c -
+          echo 'a1e705b0fa078b171d74b05c3051a1af3a9a5d44f6dd374f58f45c4124d15298  test_review_v34.py' | sha256sum -c -
+          /usr/bin/python3 build_capture_v34.py --repo .
+          /usr/bin/python3 -m py_compile capture_v34.py pilot_v34.py review_v34.py
+      - name: Offline regression and PDF integration tests
+        run: |
+          /usr/bin/python3 -m unittest -v test_core_bridge_v34 test_pdf_review_v34 test_review_v34 test_capture_v34_integration test_python_core_v33 test_pilot_v33 test_navigation_v32 test_core_review_v312 test_external_policy_v31 test_external_policy_v29 test_capture_integrity_v292 test_discovery_v27 test_table_conditions_v292 test_core_v30
+          /usr/bin/python3 -m unittest discover -s tests -p 'test_v25_holdout.py' -v
+          /usr/bin/python3 -m unittest discover -s tests -p 'test_v23_structure.py' -v
+          /usr/bin/python3 -m unittest discover -s engine_v25 -v
+          /usr/bin/python3 pilot_v34.py --prepare-only
+      - name: Recapture frozen V3.3 development facilities
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        env:
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          V34_FREE_CONFIRMED: 'yes'
+        run: /usr/bin/python3 pilot_v34.py --minutes 35
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        with:
+          name: v34-pdf-development-report
+          path: |
+            v34_capture_report/
+            v34-capture.zip
+            v34_base_prediction/
+            v34_additional_review/
+          retention-days: 14
+          if-no-files-found: error
