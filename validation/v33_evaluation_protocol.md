@@ -1,0 +1,13 @@
+# V3.3 frozen Python-only independent holdout
+
+Freeze: 2026-12-10 JST. Evaluation population: 40 facilities with valid recorded master websites, five hospitals and five clinics per prefecture. Exact prior facility IDs and normalized master hosts excluded; related organizations on different hosts may remain. Not population-weighted. Do not replace failed or inaccessible cases. Freeze Python engine, discovery policy and cohort before predictions or reference research. No Muse, no AI API, no model access to reference labels. Preserve both artifacts, hashes, raw reference CSVs and observation dates separately.
+
+Reference: independent Dots official site/official corporate page/official PDF research; target_open_wording, no_target_open_wording_in_checked_scope, unknown; job-level literal specialty, employment and workplace scope. Do not infer combinations or assign group listings to a specific facility without evidence. Check current status and dates. Freeze original files before comparing; subsequent evidence changes go to a separate adjudication log.
+
+Metrics (pre-specified):
+- For all 40, facility-level recall = positive selected / all reference positives, including inaccessible positives. Precision = known positives / known selected (report unknown count and lower bound with unknown treated as false). Report all four Python review tiers separately; none implies a verified live vacancy.
+- Also report conditional recall among positive facilities with parsed pages, and per-facility capture diagnostics. For each reference positive job, whether its normalized evidence URL was captured. Split exact URL not captured vs captured but no matched conditions; explain access restrictions, observed/unsupported routes and other misses separately.
+- Pair coverage: one-to-one matching of facility ID + normalized URL + literal specialty (NFKC, whitespace, terminal physician suffix only) + explicit employment, restricted to reference open/conditional, target or explicit workplace option and both conditions stated. Report active-scope-supported, active-wording and all-review tiers. Unknown or unmatched predictions require separate adjudication, not automatic false labels. Specialty-only is not a core pair. Distinct source records are not necessarily unique vacancies.
+- Compare development figures only as context; the V3.0, V3.2 and V3.3 cohorts differ. Do not tune the frozen predictor after seeing independent labels until the initial result is recorded.
+
+No production DB writes beyond pre-existing deny-host safety registry, no automatic publication. No date, pay, weekday or hours extraction requirement. 
