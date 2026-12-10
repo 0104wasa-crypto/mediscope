@@ -1,0 +1,56 @@
+name: Mediscope v3.1 reviewed recruitment routes
+on:
+  pull_request:
+    paths:
+      - 'external_policy_v31.py'
+      - 'pilot_v31.py'
+      - 'test_external_policy_v31.py'
+      - '.github/workflows/v31-routes.yml'
+  workflow_dispatch:
+    inputs:
+      free_confirmed:
+        type: boolean
+        default: false
+        description: Confirm at least 32 minutes of free allowance and paid overage disabled
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && 'discovery-pilot' || format('v31-ci-{0}', github.ref) }}
+  cancel-in-progress: false
+jobs:
+  routes:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || 32 }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Offline route and core regression
+        run: |
+          python3 -m py_compile pilot_v31.py external_policy_v31.py
+          python3 -m unittest -v test_external_policy_v31 test_external_policy_v29 test_capture_integrity_v292 test_discovery_v27 test_table_conditions_v292 test_core_v30
+          python3 -m unittest discover -s tests -p 'test_v25_holdout.py' -v
+          python3 -m unittest discover -s tests -p 'test_v23_structure.py' -v
+          python3 -m unittest discover -s engine_v25 -v
+          python3 pilot_v31.py --prepare-only
+      - name: Require free allowance
+        if: github.event_name == 'workflow_dispatch' && !inputs.free_confirmed
+        run: exit 1
+      - name: Reviewed route capture (four development facilities)
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        env:
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          V31_FREE_CONFIRMED: 'yes'
+        run: python3 pilot_v31.py --minutes 25
+      - name: Prepare Muse packets
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        run: python3 engine_v25/v25_pipeline.py prepare --capture v31-capture.zip --out v31-Muse.zip
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        with:
+          name: v31-route-development-report
+          path: |
+            v31_route_report/
+            v31-capture.zip
+            v31-Muse.zip
+          retention-days: 14
+          if-no-files-found: error
