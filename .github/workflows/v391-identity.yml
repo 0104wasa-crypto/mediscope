@@ -1,0 +1,58 @@
+name: Mediscope v3.9.1 identity recovery
+on:
+  pull_request:
+    paths:
+      - '*v391.py'
+      - '.github/workflows/v391-identity.yml'
+  workflow_dispatch:
+    inputs:
+      free_confirmed:
+        type: boolean
+        default: false
+        description: Confirm at least 25 minutes free allowance and paid overage disabled
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && 'discovery-pilot' || format('v391-ci-{0}', github.ref) }}
+  cancel-in-progress: false
+jobs:
+  recover-identity:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || 25 }}
+    env:
+      PYTHONPATH: .:engine_v25
+    steps:
+      - name: Require free allowance and main branch
+        if: github.event_name == 'workflow_dispatch' && (!inputs.free_confirmed || github.ref != 'refs/heads/main')
+        run: exit 1
+      - uses: actions/checkout@v4
+      - name: Offline recovery and discovery regression
+        run: |
+          python3 -m py_compile identity_recovery_v391.py
+          python3 -m unittest -v test_identity_recovery_v391 test_discovery_review_v39
+      - uses: actions/download-artifact@v4
+        with:
+          name: v39-discovery-review-report
+          run-id: '48672005644'
+          github-token: ${{ github.token }}
+          path: v39_input
+      - name: Verify input and produce unresolved routing
+        run: |
+          echo '6a82f3ca4a62909cadbc729133633157625b5e1560f4b91b1bf610f296920832  v39_input/combined/all_facilities.csv' | sha256sum -c -
+          python3 identity_recovery_v391.py --input v39_input/combined/all_facilities.csv --out v391_plan --prepare-only
+      - name: Identity-only recovery, no policy-denied or robots-failed retry
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        env:
+          V391_FREE_CONFIRMED: 'yes'
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python3 identity_recovery_v391.py --input v39_input/combined/all_facilities.csv --out v391_live
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v391-identity-recovery-report
+          path: |
+            v391_plan/
+            v391_live/
+          retention-days: 14
+          if-no-files-found: error
