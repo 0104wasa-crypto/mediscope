@@ -56,8 +56,8 @@ def blocks(p):
     k=f.group(1)
     if k in fields:bad=True;break
     fields[k]=f.group(2);ix[k]=j
-  if bad or not ROLE.fullmatch(fields.get('資格条件','')) or not fields.get('勤務内容') or not fields.get('勤務時間'):continue
-  out.append(record(p,'explicit_employment_block',fields['資格条件'],m.group(1) or m.group(2),[hi,i,*ix.values()],fields_literal=fields,employment_literal=u['text']))
+  if bad or not ROLE.fullmatch(fields.get('資格条件','')):continue
+  out.append(record(p,'explicit_employment_block',fields['資格条件'],m.group(1) or m.group(2),[hi,i,*ix.values()],fields_literal=fields,employment_literal=u['text'],core_indices=[i,ix['資格条件']]))
  return out
 
 def collect(obs):
