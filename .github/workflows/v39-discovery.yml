@@ -1,0 +1,92 @@
+name: Mediscope v3.9 recruitment discovery CSV
+on:
+  pull_request:
+    paths:
+      - '*v39.py'
+      - '.github/workflows/v39-discovery.yml'
+  workflow_dispatch:
+    inputs:
+      free_confirmed:
+        type: boolean
+        default: false
+        description: Confirm at least 5 minutes free allowance and paid overage disabled
+permissions:
+  contents: read
+  actions: read
+jobs:
+  discovery-export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require free allowance for manual rerun
+        if: github.event_name == 'workflow_dispatch' && !inputs.free_confirmed
+        run: exit 1
+      - uses: actions/checkout@v4
+      - name: Verify exact development classifier and regression suite
+        run: |
+          test "$(git hash-object discovery_review_v39.py)" = 8b10af80195d8b734491fa587b1d61020c2f31c7
+          test "$(git hash-object test_discovery_review_v39.py)" = e4f813afecbf0b2bd05082e2e34bd738698669e8
+          python3 -m unittest -v test_discovery_review_v39
+          python3 -m py_compile combine_discovery_v39.py
+      - uses: actions/download-artifact@v4
+        with:
+          name: v35-frontier-development-report
+          run-id: '48548797210'
+          github-token: ${{ github.token }}
+          path: v35_input
+      - uses: actions/download-artifact@v4
+        with:
+          name: v30-capture-report
+          run-id: '48452260470'
+          github-token: ${{ github.token }}
+          path: v30_input
+      - uses: actions/download-artifact@v4
+        with:
+          name: v383-inventory-private-checkpoint
+          run-id: '48668367514'
+          github-token: ${{ github.token }}
+          path: v383_state
+      - uses: actions/download-artifact@v4
+        with:
+          name: v383-inventory-review-report
+          run-id: '48668367514'
+          github-token: ${{ github.token }}
+          path: v383_input
+      - name: Verify input byte hashes and build review-only archive
+        run: |
+          sha256sum -c <<'EOF'
+          d3e53200c1805588c37ae9256157541e336faa6b574fb2d971d392b779e435fc  v35_input/v35-capture.zip
+          d0adef67c822439b7a812095e5238cdda32ef670a9b21098693b62f2aaae507e  v30_input/v30-capture.zip
+          e6bea2b23cc04469130cb38a49155e570a0d258b1671dbf95885723ab793f062  v383_state/inventory.sqlite
+          40713f1862579c39ef7ecbd94edd718abb855802157a6be36b387b76091e31b2  v383_input/v383_review/summary.json
+          b699dabd7758a2d0b8d70f2618ecb8196cdfd6d41d98cc6f9642e681058c788a  v383_input/v383_review/pdf_condition_reviews.json
+          EOF
+          python3 - <<'PY'
+          from zipfile import ZipFile
+          from pathlib import Path
+          with ZipFile('review.zip','w') as z:
+              for n in ('v383_review/summary.json','v383_review/pdf_condition_reviews.json'):
+                  z.write(Path('v383_input')/n,n)
+          PY
+      - name: Reproduce two development cohorts and Muse handoff
+        run: |
+          mkdir v39_report
+          python3 discovery_review_v39.py --capture v35_input/v35-capture.zip --state v383_state/inventory.sqlite --inventory-review review.zip --out v39_report/v33
+          python3 discovery_review_v39.py --capture v30_input/v30-capture.zip --out v39_report/v30
+          sha256sum -c <<'EOF'
+          9ffabafeed913e5d4af67ae8326a8b121519344973e67686934c20c2a7f83189  v39_report/v33/muse_facilities.csv
+          116422583717f307a228c96ca0a37d22b26afcdc7a90d8667c4a469bce3ce3bb  v39_report/v30/muse_facilities.csv
+          EOF
+          python3 combine_discovery_v39.py --folders v39_report/v30 v39_report/v33 --out v39_report/combined
+          python3 - <<'PY'
+          import json
+          s=json.load(open('v39_report/combined/summary.json'))
+          assert (s['all_facilities'],s['muse_facilities'],s['muse_high'],s['muse_unresolved'],s['url_candidates'])==(140,73,22,38,337)
+          assert s['published'] is False and s['live_requests']==0 and s['ai_calls']==0
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v39-discovery-review-report
+          path: v39_report/
+          retention-days: 14
+          if-no-files-found: error
