@@ -1,0 +1,63 @@
+name: Mediscope v3.0 frozen core holdout
+on:
+  pull_request:
+    paths:
+      - 'pilot_v30.py'
+      - 'condition_rows_v293.py'
+      - 'integrate_v30.py'
+      - 'test_core_v30.py'
+      - 'validation/v30_*'
+      - '.github/workflows/v30-holdout.yml'
+  workflow_dispatch:
+    inputs:
+      free_confirmed:
+        type: boolean
+        default: false
+        description: Confirm at least 58 minutes of free allowance and paid overage disabled
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && 'discovery-pilot' || format('v30-ci-{0}', github.ref) }}
+  cancel-in-progress: false
+jobs:
+  holdout:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || 58 }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Offline core and integrity regression
+        run: |
+          python3 -m py_compile pilot_v30.py integrate_v30.py condition_rows_v293.py
+          python3 -m unittest -v test_core_v30 test_table_conditions_v292 test_capture_integrity_v292 test_external_policy_v29 test_discovery_v27
+          python3 -m unittest discover -s tests -p 'test_v25_holdout.py' -v
+          python3 -m unittest discover -s tests -p 'test_v23_structure.py' -v
+          python3 -m unittest discover -s engine_v25 -v
+          python3 pilot_v30.py --prepare-only
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v30-independent-input
+          path: v30_independent/
+          retention-days: 14
+      - name: Require free allowance
+        if: github.event_name == 'workflow_dispatch' && !inputs.free_confirmed
+        run: exit 1
+      - name: Capture 100 fixed facilities
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        env:
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          V30_FREE_CONFIRMED: 'yes'
+        run: python3 pilot_v30.py --minutes 50
+      - name: Prepare blind Muse packets
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        run: python3 engine_v25/v25_pipeline.py prepare --capture v30-capture.zip --out v30-Muse.zip
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        with:
+          name: v30-capture-report
+          path: |
+            v30_capture_report/
+            v30-capture.zip
+            v30-Muse.zip
+          retention-days: 14
+          if-no-files-found: error
