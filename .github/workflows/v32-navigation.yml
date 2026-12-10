@@ -1,0 +1,69 @@
+name: Mediscope v3.2 generic navigation development
+on:
+  pull_request:
+    paths:
+      - 'navigation_v32.py'
+      - 'pilot_v32.py'
+      - 'test_navigation_v32.py'
+      - 'core_review_v312.py'
+      - 'test_core_review_v312.py'
+      - 'review_core_v32.py'
+      - '.github/workflows/v32-navigation.yml'
+  workflow_dispatch:
+    inputs:
+      free_confirmed:
+        type: boolean
+        default: false
+        description: Confirm at least 32 minutes of free allowance and paid overage disabled
+      generic_navigation:
+        type: boolean
+        default: false
+        description: Allow one verified direct HTTPS recruiting subdomain per facility (robots and terms still apply)
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && 'discovery-pilot' || format('v32-ci-{0}', github.ref) }}
+  cancel-in-progress: false
+jobs:
+  navigation:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || 32 }}
+    env:
+      PYTHONPATH: .:engine_v25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Offline navigation and core regression
+        run: |
+          python3 -m py_compile pilot_v32.py navigation_v32.py core_review_v312.py review_core_v32.py
+          python3 -m unittest -v test_navigation_v32 test_core_review_v312 test_external_policy_v31 test_external_policy_v29 test_capture_integrity_v292 test_discovery_v27 test_table_conditions_v292 test_core_v30
+          python3 -m unittest discover -s tests -p 'test_v25_holdout.py' -v
+          python3 -m unittest discover -s tests -p 'test_v23_structure.py' -v
+          python3 -m unittest discover -s engine_v25 -v
+          python3 pilot_v32.py --prepare-only
+      - name: Require free allowance
+        if: github.event_name == 'workflow_dispatch' && !inputs.free_confirmed
+        run: exit 1
+      - name: Capture sixteen development facilities
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        env:
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          V32_FREE_CONFIRMED: 'yes'
+          GENERIC_NAVIGATION: ${{ inputs.generic_navigation }}
+        run: |
+          args=()
+          if [ "$GENERIC_NAVIGATION" = true ]; then args+=(--generic-navigation); fi
+          python3 pilot_v32.py --minutes 25 "${args[@]}"
+      - name: Prepare Muse packets
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        run: python3 engine_v25/v25_pipeline.py prepare --capture v32-capture.zip --out v32-Muse.zip
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        with:
+          name: v32-navigation-development-report
+          path: |
+            v32_navigation_report/
+            v32-capture.zip
+            v32-Muse.zip
+          retention-days: 14
+          if-no-files-found: error
