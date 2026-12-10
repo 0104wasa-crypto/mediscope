@@ -49,11 +49,13 @@ def extend(f,pages,root,result,fetcher,parser,clinic,live,*,clock):
  Reuse same fetcher and deadline; never retry denied hosts or failed requests.
  """
  attempts=[];tried=set()
+ # Only URLs explicitly recorded as unvisited at the first-stage page limit.
+ unvisited={key(e['url']) for e in result.get('manual_leads',[]) if e.get('url') and e.get('reason')=='page_limit_manual_only'}
  # Refine actual recorded PDF edges before original PDF acquisition.
  for p in pages:p['pdf_links']=refine(p,root)
  while len(attempts)<MAX_EXTRA_HTML and clock()<fetcher.deadline and fetcher.requests<live.MAX_REQUESTS:
   q=plan(pages,root,result,fetcher.denied,fetcher.requests,live.MAX_REQUESTS)
-  edges=[e for e in q['html'] if key(e['url']) not in tried]
+  edges=[e for e in q['html'] if key(e['url']) not in tried and key(e['url']) in unvisited]
   if not edges:break
   e=edges[0];u=e['url'];tried.add(key(u));attempts.append(dict(e,status='attempted'))
   try:
