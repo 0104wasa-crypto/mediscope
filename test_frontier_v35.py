@@ -39,6 +39,7 @@ class Extension(unittest.TestCase):
     return url,types.SimpleNamespace(all_text='医師募集')
    def stop_host(self,url,reason):raise PermissionError(reason)
   f=Fetch();p=fixture();pages=[p];r=copy.deepcopy(BASE)
+  r['manual_leads']=[dict(e,reason='page_limit_manual_only') for e in p['observed_links']]
   live=types.SimpleNamespace(MAX_REQUESTS=20,Deferred=Deferred,now=lambda:0);clinic=types.SimpleNamespace(RESTRICTIONS=re.compile('禁止'))
   def parser(final,doc,name,edge,checked):pages.append(dict(p,url=final,requested_url=edge['url'],observed_links=[],pdf_links=[]))
   a=extend({'name':'架空病院'},pages,ROOT,r,f,parser,clinic,live,clock=lambda:0)
