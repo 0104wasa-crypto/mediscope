@@ -12,7 +12,8 @@ MAX_REQUESTS=16
 FORM=re.compile(r'/(?:apply|entry|form|login|register|reservation|contact|inquiry|consult)(?:/|\.|$)',re.I)
 FILE=re.compile(r'\.(?:pdf|docx?|xlsx?|zip|png|jpe?g|mp4)$',re.I)
 JOB_LABEL=re.compile(r'^(?:医師)?(?:現在)?(?:募集中の求人|求人を探す|求人情報|求人一覧|医師求人|医師募集|採用情報)(?:を見る|はこちら)?$')
-TERMS_LABEL=re.compile(r'利用規約|サイトのご利用|サイト利用|サイトポリシー|著作権について|利用条件')
+TERMS_LABEL=re.compile(r'利用規約|サイトのご利用|サイト利用|サイトポリシー|著作権について|利用条件|terms of (?:use|service)|site policy',re.I)
+ENGLISH_RESTRICTIONS=re.compile(r'(?:automated (?:access|requests|collection)|scraping|crawling|web crawlers?).{0,100}(?:prohibited|not (?:allowed|permitted)|forbidden)|(?:prohibit|forbid|must not).{0,100}(?:scraping|crawling|automated access)',re.I)
 class DeferredReview(Exception):pass
 
 def same_origin(u,root):
@@ -116,7 +117,8 @@ def preflight(api,f,registry,denied,deadline,locks,*,fetcher,clinic,live,phone_p
         if not same_origin(url,g.root) or live.host(url) in denied:raise DeferredReview('strict_organization_origin')
         final,page=g.page(url)
         if not same_origin(final,g.root):raise DeferredReview('unexpected_redirect')
-        if clinic.RESTRICTIONS.search(page.all_text):g.stop_host(final,'possible_usage_restriction')
+        if clinic.RESTRICTIONS.search(page.all_text) or ENGLISH_RESTRICTIONS.search(page.all_text):g.stop_host(final,'possible_usage_restriction')
+        if page.fallback_mode!='none' or not page.structure_integrity or page.structure.truncated:raise DeferredReview('structure_incomplete')
         es=edges(page,final,clinic.clean_link)
         terms={e['url'] for e in es if TERMS_LABEL.search(e['link_label']) and e['url']!=final}
         if len(terms|terms_seen)>2:raise DeferredReview('terms_scope_review')
@@ -124,7 +126,7 @@ def preflight(api,f,registry,denied,deadline,locks,*,fetcher,clinic,live,phone_p
             if not same_origin(t,g.root):raise DeferredReview('external_terms_manual')
             dest,policy=g.page(t)
             if not same_origin(dest,g.root):raise DeferredReview('terms_redirect')
-            if clinic.RESTRICTIONS.search(policy.all_text):g.stop_host(dest,'possible_usage_restriction')
+            if clinic.RESTRICTIONS.search(policy.all_text) or ENGLISH_RESTRICTIONS.search(policy.all_text):g.stop_host(dest,'possible_usage_restriction')
             # A terms page that links a further unknown terms page is unresolved.
             more={e['url'] for e in edges(policy,dest,clinic.clean_link) if TERMS_LABEL.search(e['link_label']) and e['url'] not in (dest,t)}
             if more-(terms|terms_seen):raise DeferredReview('nested_terms_manual')
