@@ -1,0 +1,15 @@
+[
+  {
+    "organization_id": "org:tokushukai",
+    "legal_name_aliases": [
+      "医療法人徳洲会",
+      "医療法人 徳洲会"
+    ],
+    "organization_source": "https://www.tokushukai.or.jp/recruit/",
+    "source_link_label": "医師Doctor",
+    "portal_root": "https://dr.tokushukai.or.jp/",
+    "membership_directory": "https://dr.tokushukai.or.jp/workplace/",
+    "review_date": "2026-12-10",
+    "review_note": "Official organization recruitment page visibly links to physician portal. Portal directory exposes named facilities. This is manually researched discovery evidence only; access permission, current robots/terms, facility mapping and job records not automatically validated."
+  }
+]
