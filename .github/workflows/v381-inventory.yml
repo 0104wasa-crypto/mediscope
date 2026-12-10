@@ -1,0 +1,137 @@
+name: Mediscope v3.8.1 hospital inventory continuation
+on:
+  pull_request:
+    paths:
+      - '*v381.py'
+      - '.github/workflows/v381-inventory.yml'
+  workflow_dispatch:
+    inputs:
+      free_confirmed:
+        description: Confirm at least 20 minutes of free allowance and paid overage disabled
+        type: boolean
+        default: false
+      resume_run_id:
+        description: Previous successful inventory workflow run ID; default is V3.8 first run
+        type: string
+        default: '48651310081'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && 'discovery-pilot' || format('v381-ci-{0}', github.ref) }}
+  cancel-in-progress: false
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || 20 }}
+    env:
+      PYTHONPATH: .:engine_v25
+      PRIOR_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.resume_run_id || '48651310081' }}
+    steps:
+      - name: Require free allowance and main branch
+        if: github.event_name == 'workflow_dispatch' && (!inputs.free_confirmed || github.ref != 'refs/heads/main')
+        run: exit 1
+      - uses: actions/checkout@v4
+      - name: Offline regression
+        run: |
+          python3 -m py_compile inventory_review_v381.py pilot_inventory_v381.py
+          python3 -m unittest -v test_inventory_v381 test_inventory_v38 test_inventory_transport_v38 test_search_review_v37 test_table_application_v37 test_pdf_title_v351 test_pdf_evidence_v36 test_organization_preflight_v36 test_organization_leads_v35 test_core_bridge_v34 test_frontier_v35 test_pdf_link_refinement_v341 test_python_core_v33 test_pilot_v33 test_navigation_v32 test_core_review_v312 test_external_policy_v31 test_external_policy_v29 test_capture_integrity_v292 test_discovery_v27 test_table_conditions_v292 test_core_v30
+          python3 -m unittest discover -s tests -p 'test_v25_holdout.py' -v
+          python3 -m unittest discover -s tests -p 'test_v23_structure.py' -v
+          python3 -m unittest discover -s engine_v25 -v
+      - name: Check checkpoint provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$PRIOR_RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PRIOR_RUN" > previous_run.json
+          python3 - <<'PY'
+          import json,os
+          r=json.load(open('previous_run.json'))
+          assert r['conclusion']=='success' and r['event']=='workflow_dispatch' and r['head_branch']=='main'
+          p=r['path'].split('@')[0]
+          if os.environ['PRIOR_RUN']=='48651310081':
+              assert r['head_sha']=='46cce228975e57559c7fd6fa9560bee0a8a1dd4a' and p=='.github/workflows/v38-inventory.yml'
+          else:
+              assert r['head_sha']==os.environ['GITHUB_SHA'] and p=='.github/workflows/v381-inventory.yml'
+          PY
+      - uses: actions/download-artifact@v4
+        if: env.PRIOR_RUN == '48651310081'
+        with:
+          name: v38-inventory-private-checkpoint
+          run-id: '48651310081'
+          github-token: ${{ github.token }}
+          path: v381_state
+      - uses: actions/download-artifact@v4
+        if: env.PRIOR_RUN != '48651310081'
+        with:
+          name: v381-inventory-private-checkpoint
+          run-id: ${{ env.PRIOR_RUN }}
+          github-token: ${{ github.token }}
+          path: v381_state
+      - name: Verify checkpoint and integrity
+        run: |
+          cd v381_state
+          sha256sum -c inventory.sha256
+          if [[ "$PRIOR_RUN" == 48651310081 ]]; then
+            echo 'ce565bfcd0c4a3e00cdcb9b5f829f976741fce00089935bc4f47e2da5da63122  inventory.sqlite' | sha256sum -c -
+          fi
+          python3 - <<'PY'
+          import sqlite3
+          with sqlite3.connect('file:inventory.sqlite?mode=ro',uri=True) as db:
+              assert db.execute('PRAGMA integrity_check').fetchone()==('ok',)
+          PY
+      - uses: actions/download-artifact@v4
+        with:
+          name: v35-frontier-development-report
+          run-id: '48548797210'
+          github-token: ${{ github.token }}
+          path: v35_replay_input
+      - name: Offline prior snapshot reparse and hospital ranking
+        run: |
+          echo 'd3e53200c1805588c37ae9256157541e336faa6b574fb2d971d392b779e435fc  v35_replay_input/v35-capture.zip' | sha256sum -c -
+          cp v381_state/inventory.sqlite prepare.sqlite
+          python3 pilot_inventory_v381.py --state prepare.sqlite --prior-capture v35_replay_input/v35-capture.zip --prepare-only
+          python3 inventory_review_v381.py --state v381_state/inventory.sqlite --out prior_review
+      - name: Install bounded PDF tools
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends poppler-utils poppler-data
+      - name: Continue inventory (four HTTPS hospitals maximum)
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        env:
+          V381_FREE_CONFIRMED: 'yes'
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          set -o pipefail
+          python3 pilot_inventory_v381.py --state v381_state/inventory.sqlite --prior-capture v35_replay_input/v35-capture.zip --limit 4 --minutes 15 | tee v381_state/summary.log
+      - name: Validate and persist updated state
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        run: |
+          cd v381_state
+          python3 - <<'PY'
+          import sqlite3
+          with sqlite3.connect('file:inventory.sqlite?mode=ro',uri=True) as db:
+              assert db.execute('PRAGMA integrity_check').fetchone()==('ok',)
+          PY
+          sha256sum inventory.sqlite > inventory.sha256
+      - uses: actions/upload-artifact@v4
+        if: success() && github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        with:
+          name: v381-inventory-private-checkpoint
+          path: v381_state/
+          retention-days: 14
+          if-no-files-found: error
+      - name: Reparse latest raw HTML without site access
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        run: python3 inventory_review_v381.py --state v381_state/inventory.sqlite --out v381_review
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v381-inventory-review-report
+          path: |
+            prior_review/
+            v381_review/
+          retention-days: 14
+          if-no-files-found: error
