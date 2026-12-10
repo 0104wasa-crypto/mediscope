@@ -150,8 +150,13 @@ def main():
     api=guarded_api(v25.discover.api);denied=v25.clinic.denied_hosts(api);locks=v25.HostLocks();deadline=time.monotonic()+(a.minutes-2)*60
     v25.discover.UA='MediscopePilot/1.6'
     count=0
-    # Prioritize unstarted facilities, then pending backlog, without labels.
-    selected=sorted(rows,key=lambda r:(inv.db.execute('SELECT count(*) FROM snapshot WHERE fid=?',(r['facility_id'],)).fetchone()[0],r['facility_id']))
+    # On resume, demonstrate continuation on previously started facilities first.
+    # Never use reference labels to choose facilities.
+    def order(r):
+        n=inv.db.execute('SELECT count(*) FROM snapshot WHERE fid=?',(r['facility_id'],)).fetchone()[0]
+        return (int(n==0) if os.getenv('V38_RESUME_FIRST')=='yes' else int(n>0),n,r['facility_id'])
+    selected=sorted(rows,key=order)
+    previous=inv.summary();sessions=[]
     for r in selected:
         fid=r['facility_id']
         if count>=a.limit or time.monotonic()>=deadline or not inv.storage_available():break
@@ -161,7 +166,12 @@ def main():
         f=api('facilities',{'select':'facility_id,facility_type,name,address,website,website_url_valid,phone,prefecture','facility_id':'eq.'+fid})
         if len(f)!=1 or blind_meta(f[0])!=blind_meta(r) or not f[0]['website_url_valid']:
             inv.stop(fid,'master_changed');continue
-        with locks.get(r['website']):crawl_slice(inv,r,ExistingTransport(api,denied,inv.root(fid),deadline,f[0]),max_documents=12)
+        with locks.get(r['website']):
+            before=inv.db.execute('SELECT count(*) FROM snapshot WHERE fid=?',(fid,)).fetchone()[0]
+            t=ExistingTransport(api,denied,inv.root(fid),deadline,f[0])
+            crawl_slice(inv,r,t,max_documents=12)
+            after=inv.db.execute('SELECT count(*) FROM snapshot WHERE fid=?',(fid,)).fetchone()[0]
+            sessions.append(dict(facility_id=fid,previous_snapshots=before,new_snapshots=after-before,requests=t.fetcher.requests,stop_reason=inv.db.execute('SELECT stop_reason FROM facility WHERE id=?',(fid,)).fetchone()[0]))
         count+=1
-    print(json.dumps(inv.summary(),ensure_ascii=False));inv.close()
+    print(json.dumps(dict(inv.summary(),previous=previous,sessions=sessions),ensure_ascii=False));inv.close()
 if __name__=='__main__':main()
