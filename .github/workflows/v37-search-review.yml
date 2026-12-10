@@ -1,0 +1,43 @@
+name: Mediscope v3.7 offline search review
+on:
+  pull_request:
+    paths:
+      - '*v37.py'
+      - '.github/workflows/v37-search-review.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  offline-search:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      PYTHONPATH: .:engine_v25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Regression and source verification
+        run: |
+          test "$(git hash-object table_application_v37.py)" = f435d35b83ef8e8072e41707f459b1c94b9d0583
+          test "$(git hash-object test_table_application_v37.py)" = 3d46a6283f6eceffc798feb6eb7d0321cd66205b
+          python3 -m py_compile table_application_v37.py search_review_v37.py
+          python3 -m unittest -v test_table_application_v37 test_search_review_v37 test_pdf_title_v351 test_pdf_evidence_v36 test_organization_preflight_v36 test_organization_leads_v35 test_core_bridge_v34 test_frontier_v35 test_pdf_link_refinement_v341 test_python_core_v33 test_pilot_v33 test_navigation_v32 test_core_review_v312 test_external_policy_v31 test_external_policy_v29 test_capture_integrity_v292 test_discovery_v27 test_table_conditions_v292 test_core_v30
+          python3 -m unittest discover -s tests -p 'test_v25_holdout.py' -v
+          python3 -m unittest discover -s tests -p 'test_v23_structure.py' -v
+          python3 -m unittest discover -s engine_v25 -v
+      - uses: actions/download-artifact@v4
+        with:
+          name: v35-frontier-development-report
+          run-id: '48548797210'
+          github-token: ${{ github.token }}
+          path: v35_replay_input
+      - name: Offline search index
+        run: |
+          echo 'd3e53200c1805588c37ae9256157541e336faa6b574fb2d971d392b779e435fc  v35_replay_input/v35-capture.zip' | sha256sum -c -
+          python3 search_review_v37.py --capture v35_replay_input/v35-capture.zip --out v37_search_review
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v37-search-review-report
+          path: v37_search_review/
+          retention-days: 14
+          if-no-files-found: error
