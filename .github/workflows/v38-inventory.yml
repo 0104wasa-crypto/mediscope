@@ -1,0 +1,117 @@
+name: Mediscope v3.8 persistent inventory development
+on:
+  pull_request:
+    paths:
+      - '*v38.py'
+      - '.github/workflows/v38-inventory.yml'
+  workflow_dispatch:
+    inputs:
+      free_confirmed:
+        description: Confirm at least 20 minutes of free allowance and paid overage disabled
+        type: boolean
+        default: false
+      resume_run_id:
+        description: Previous successful V3.8 main workflow run ID (blank for initial run)
+        type: string
+        default: ''
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && 'discovery-pilot' || format('v38-ci-{0}', github.ref) }}
+  cancel-in-progress: false
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || 20 }}
+    env:
+      PYTHONPATH: .:engine_v25
+    steps:
+      - name: Require free allowance and main branch
+        if: github.event_name == 'workflow_dispatch' && (!inputs.free_confirmed || github.ref != 'refs/heads/main')
+        run: exit 1
+      - uses: actions/checkout@v4
+      - name: Verify source and run offline inventory and resume tests
+        run: |
+          test "$(git hash-object site_inventory_v38.py)" = 24b5e0b2bd8a77a27024d63663ee5142e98315cb
+          test "$(git hash-object pilot_inventory_v38.py)" = ac79ed0a794a31d374d9e511f0df01dc6f6e41c8
+          test "$(git hash-object test_inventory_v38.py)" = 24a84c8232083f4a3bd30e234cc7784d74f9537a
+          python3 -m unittest -v test_inventory_v38 test_inventory_transport_v38 test_search_review_v37 test_table_application_v37 test_pdf_title_v351 test_pdf_evidence_v36 test_organization_preflight_v36 test_organization_leads_v35 test_core_bridge_v34 test_frontier_v35 test_pdf_link_refinement_v341 test_python_core_v33 test_pilot_v33 test_navigation_v32 test_core_review_v312 test_external_policy_v31 test_external_policy_v29 test_capture_integrity_v292 test_discovery_v27 test_table_conditions_v292 test_core_v30
+          python3 -m unittest discover -s tests -p 'test_v25_holdout.py' -v
+          python3 -m unittest discover -s tests -p 'test_v23_structure.py' -v
+          python3 -m unittest discover -s engine_v25 -v
+      - uses: actions/download-artifact@v4
+        with:
+          name: v35-frontier-development-report
+          run-id: '48548797210'
+          github-token: ${{ github.token }}
+          path: v35_replay_input
+      - name: Verify frozen prior capture
+        run: echo 'd3e53200c1805588c37ae9256157541e336faa6b574fb2d971d392b779e435fc  v35_replay_input/v35-capture.zip' | sha256sum -c -
+      - name: Offline cohort and policy seed check
+        run: python3 pilot_inventory_v38.py --state v38_prepare.sqlite --prior-capture v35_replay_input/v35-capture.zip --prepare-only
+      - name: Verify resume provenance
+        if: github.event_name == 'workflow_dispatch' && inputs.resume_run_id != ''
+        env:
+          PRIOR_RUN: ${{ inputs.resume_run_id }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$PRIOR_RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PRIOR_RUN" > previous_run.json
+          python3 - <<'PY'
+          import json, os
+          r=json.load(open('previous_run.json'))
+          assert r['conclusion']=='success' and r['event']=='workflow_dispatch' and r['head_branch']=='main'
+          assert r['path'].split('@')[0]=='.github/workflows/v38-inventory.yml'
+          assert r['head_sha']==os.environ['GITHUB_SHA'], 'Different code version requires explicit checkpoint migration'
+          PY
+      - uses: actions/download-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.resume_run_id != ''
+        with:
+          name: v38-inventory-private-checkpoint
+          run-id: ${{ inputs.resume_run_id }}
+          github-token: ${{ github.token }}
+          path: v38_state
+      - name: Validate downloaded checkpoint
+        if: github.event_name == 'workflow_dispatch' && inputs.resume_run_id != ''
+        run: |
+          cd v38_state
+          sha256sum -c inventory.sha256
+          python3 - <<'PY'
+          import sqlite3
+          with sqlite3.connect('file:inventory.sqlite?mode=ro',uri=True) as db:
+              assert db.execute('PRAGMA integrity_check').fetchone()==('ok',)
+          PY
+      - name: Install bounded PDF tools
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends poppler-utils poppler-data
+      - name: Inventory slice (private checkpoint, no production writes)
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        env:
+          V38_FREE_CONFIRMED: 'yes'
+          V38_RESUME_FIRST: ${{ inputs.resume_run_id != '' && 'yes' || 'no' }}
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          set -o pipefail
+          mkdir -p v38_state
+          python3 pilot_inventory_v38.py --state v38_state/inventory.sqlite --prior-capture v35_replay_input/v35-capture.zip --limit 4 --minutes 15 | tee v38_state/summary.log
+      - name: Check SQLite integrity and hash
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        run: |
+          cd v38_state
+          python3 - <<'PY'
+          import sqlite3
+          with sqlite3.connect('file:inventory.sqlite?mode=ro',uri=True) as db:
+              assert db.execute('PRAGMA integrity_check').fetchone()==('ok',)
+          PY
+          sha256sum inventory.sqlite > inventory.sha256
+      - uses: actions/upload-artifact@v4
+        if: success() && github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        with:
+          name: v38-inventory-private-checkpoint
+          path: v38_state/
+          retention-days: 14
+          if-no-files-found: error
