@@ -71,7 +71,7 @@
         {
           "name": "湘南病院",
           "prefecture": "神奈川県",
-          "location": "",
+          "location": "横須賀市",
           "host": "",
           "route_url": ""
         },
@@ -203,7 +203,10 @@
         }
       ],
       "authorized_for_fetch": false,
-      "verified_vacancy": false
+      "verified_vacancy": false,
+      "recruitment_source_url": "https://dr.tokushukai.or.jp/jobs/fulltime/",
+      "source_observation": "web_page_text",
+      "membership_scope": "review_only"
     },
     {
       "organization_id": "tmg",
@@ -475,7 +478,10 @@
         }
       ],
       "authorized_for_fetch": false,
-      "verified_vacancy": false
+      "verified_vacancy": false,
+      "recruitment_source_url": "https://www.tmg.or.jp/jobs/doctor/recruit/",
+      "source_observation": "web_page_text",
+      "membership_scope": "review_only"
     },
     {
       "organization_id": "mcp_saitama",
@@ -579,7 +585,10 @@
         }
       ],
       "authorized_for_fetch": false,
-      "verified_vacancy": false
+      "verified_vacancy": false,
+      "recruitment_source_url": "https://www.mcp-saitama.or.jp/recruit/doctor/graduate.php",
+      "source_observation": "web_page_text",
+      "membership_scope": "review_only"
     },
     {
       "organization_id": "wakasa",
@@ -655,7 +664,10 @@
         }
       ],
       "authorized_for_fetch": false,
-      "verified_vacancy": false
+      "verified_vacancy": false,
+      "recruitment_source_url": "https://wakasaclinic.com/news/%E3%80%90%E5%B8%B8%E3%81%AB%E5%8C%BB%E5%B8%AB%E3%82%92%E5%8B%9F%E9%9B%86%E3%81%97%E3%81%A6%E3%81%84%E3%81%BE%E3%81%99%EF%BC%81%E3%80%91-%E3%81%82%E3%81%AA%E3%81%9F%E3%81%AE%E5%8A%9B%E3%82%92%E5%BF%85/",
+      "source_observation": "web_page_text",
+      "membership_scope": "review_only"
     },
     {
       "organization_id": "shojin",
@@ -752,7 +764,10 @@
         }
       ],
       "authorized_for_fetch": false,
-      "verified_vacancy": false
+      "verified_vacancy": false,
+      "recruitment_source_url": "https://sho-jin.or.jp/s/saiyou/doctor",
+      "source_observation": "web_page_text",
+      "membership_scope": "review_only"
     },
     {
       "organization_id": "fureai",
@@ -821,7 +836,10 @@
         }
       ],
       "authorized_for_fetch": false,
-      "verified_vacancy": false
+      "verified_vacancy": false,
+      "recruitment_source_url": "https://www.fureai-g.or.jp/jinzai/",
+      "source_observation": "web_page_text",
+      "membership_scope": "review_only"
     },
     {
       "organization_id": "shoyukai",
@@ -848,7 +866,10 @@
         }
       ],
       "authorized_for_fetch": false,
-      "verified_vacancy": false
+      "verified_vacancy": false,
+      "recruitment_source_url": "https://recruit-shoyukai.com/jobs/1/recruitments/16",
+      "source_observation": "web_page_text",
+      "membership_scope": "review_only"
     },
     {
       "organization_id": "mitsubakai",
@@ -875,7 +896,10 @@
         }
       ],
       "authorized_for_fetch": false,
-      "verified_vacancy": false
+      "verified_vacancy": false,
+      "recruitment_source_url": "https://mitsubakai-recruit.com/doctor/",
+      "source_observation": "web_page_text",
+      "membership_scope": "review_only"
     },
     {
       "organization_id": "jikokai",
@@ -895,7 +919,10 @@
         }
       ],
       "authorized_for_fetch": false,
-      "verified_vacancy": false
+      "verified_vacancy": false,
+      "recruitment_source_url": "https://hrmos.co/pages/jikokai/jobs/2197907755253809162",
+      "source_observation": "web_page_text",
+      "membership_scope": "review_only"
     },
     {
       "organization_id": "iuhw",
@@ -922,7 +949,10 @@
         }
       ],
       "authorized_for_fetch": false,
-      "verified_vacancy": false
+      "verified_vacancy": false,
+      "recruitment_source_url": "https://www.iuhw.ac.jp/employ/doctor/index.html",
+      "source_observation": "web_page_text",
+      "membership_scope": "review_only"
     },
     {
       "organization_id": "nho_chibaeast",
@@ -942,7 +972,12 @@
         }
       ],
       "authorized_for_fetch": false,
-      "verified_vacancy": false
+      "verified_vacancy": false,
+      "replacement_master_url": "https://chiba-east.hosp.go.jp/",
+      "replacement_source_url": "https://chiba-east.hosp.go.jp/news/cnt1_recruit_index.html",
+      "recruitment_source_url": "https://chiba-east.hosp.go.jp/news/cnt1_bosyuu_isi.html",
+      "source_observation": "web_page_text",
+      "membership_scope": "review_only"
     },
     {
       "organization_id": "ncc_central",
@@ -962,7 +997,12 @@
         }
       ],
       "authorized_for_fetch": false,
-      "verified_vacancy": false
+      "verified_vacancy": false,
+      "replacement_master_url": "https://www.ncc.go.jp/jp/ncch/index.html",
+      "replacement_source_url": "https://www.ncc.go.jp/jp/ncch/index.html",
+      "recruitment_source_url": "https://www.ncc.go.jp/jp/recruit/tsukiji_index.html",
+      "source_observation": "web_page_text",
+      "membership_scope": "review_only"
     },
     {
       "organization_id": "toyosu_ladies",
@@ -982,7 +1022,12 @@
         }
       ],
       "authorized_for_fetch": false,
-      "verified_vacancy": false
+      "verified_vacancy": false,
+      "replacement_master_url": "https://www.toyosu-ladies.com/",
+      "replacement_source_url": "https://www.toyosu-ladies.com/rec.html",
+      "recruitment_source_url": "https://www.toyosu-ladies.com/rec.html",
+      "source_observation": "web_page_text",
+      "membership_scope": "review_only"
     },
     {
       "organization_id": "ichikawa_successor",
@@ -1009,7 +1054,14 @@
         }
       ],
       "authorized_for_fetch": false,
-      "verified_vacancy": false
+      "verified_vacancy": false,
+      "replacement_master_url": "https://igh.iuhw.ac.jp/",
+      "replacement_source_url": "https://www.city.ichikawa.lg.jp/medical/medical-48760.html",
+      "successor_notice_url": "https://www.iuhw.ac.jp/igh-recruit/index.html",
+      "successor_notice_observation": "official_search_index_only",
+      "recruitment_source_url": "https://ichikawa-masui.net/recruit/",
+      "source_observation": "web_page_text",
+      "membership_scope": "review_only"
     }
   ]
 }
