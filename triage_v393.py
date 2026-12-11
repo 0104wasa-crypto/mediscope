@@ -28,11 +28,15 @@ def write(path,rows,fields):
 
 def run(source,out):
     out=Path(out);out.mkdir(exist_ok=False)
-    with zipfile.ZipFile(source) as z:fs=read(z,'v392_live/all_facilities.csv');us=read(z,'v392_live/muse_urls.csv')
-    if len(fs)!=len({f['facility_id'] for f in fs}):raise ValueError('duplicate facility')
+    with zipfile.ZipFile(source) as z:
+        fs=read(z,'v392_live/all_facilities.csv');us=read(z,'v392_live/muse_urls.csv')
+        url_fields=next(csv.reader(io.StringIO(z.read('v392_live/muse_urls.csv').decode('utf-8-sig'))))
+    if not fs or len(fs)!=len({f['facility_id'] for f in fs}):raise ValueError('duplicate facility')
     if any(r['verified_vacancy']!='False' or r['auto_publish']!='False' or r['recruitment_status']!='要確認' for r in fs+us):raise ValueError('promotion drift')
     by=collections.defaultdict(list)
+    ids={f['facility_id'] for f in fs}
     for u in us:
+        if u['facility_id'] not in ids:raise ValueError('unknown facility in URL table')
         u['handoff_queue']=review_tier(u);by[u['facility_id']].append(u)
     result=[]
     for f in fs:
@@ -50,7 +54,7 @@ def run(source,out):
     result.sort(key=lambda r:(order[r['handoff_queue']],r['facility_id']))
     us.sort(key=lambda r:(order[r['handoff_queue']],-int(r['priority']),r['facility_id'],r['review_url']))
     for name,rs in [('all_facilities',result),('muse_priority',[r for r in result if r['handoff_queue']=='doctor_priority']),('muse_general',[r for r in result if r['handoff_queue']=='general_review']),('muse_candidates',[r for r in result if r['handoff_queue'] in ('doctor_priority','general_review')]),('muse_secondary',[r for r in result if r['handoff_queue']=='other_role_secondary']),('muse_unresolved',[r for r in result if r['handoff_queue']=='unresolved'])]:write(out/(name+'.csv'),rs,list(result[0]))
-    write(out/'muse_all_urls.csv',us,list(us[0]));write(out/'muse_primary_urls.csv',[r for r in us if r['handoff_queue']!='other_role_secondary'],list(us[0]));write(out/'other_role_secondary_urls.csv',[r for r in us if r['handoff_queue']=='other_role_secondary'],list(us[0]))
+    write(out/'muse_all_urls.csv',us,url_fields+['handoff_queue']);write(out/'muse_primary_urls.csv',[r for r in us if r['handoff_queue']!='other_role_secondary'],url_fields+['handoff_queue']);write(out/'other_role_secondary_urls.csv',[r for r in us if r['handoff_queue']=='other_role_secondary'],url_fields+['handoff_queue'])
     s=dict(facilities=len(fs),facility_queues=dict(collections.Counter(r['handoff_queue'] for r in result)),url_queues=dict(collections.Counter(r['handoff_queue'] for r in us)),source_sha256=hashlib.sha256(Path(source).read_bytes()).hexdigest(),published=False,live_requests=0,ai_calls=0)
     (out/'summary.json').write_text(json.dumps(s,ensure_ascii=False,indent=2),encoding='utf-8');print(json.dumps(s,ensure_ascii=False))
 if __name__=='__main__':
