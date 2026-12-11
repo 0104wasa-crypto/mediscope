@@ -3,13 +3,18 @@ on:
   pull_request:
     paths:
       - '*v44.py'
+      - '*v441.py'
       - '.github/workflows/v44-frontier.yml'
   workflow_dispatch:
     inputs:
       free_confirmed:
         type: boolean
         default: false
-        description: Confirm 40 free runner minutes and sufficient artifact storage, paid overage disabled
+        description: Confirm 55 free runner minutes and sufficient artifact storage, paid overage disabled
+      portal_confirmed:
+        type: boolean
+        default: false
+        description: Approve the six exact V4.4.1 registry roots, subject to current robots, terms and denial checks
 permissions:
   contents: read
   actions: read
@@ -19,7 +24,7 @@ concurrency:
 jobs:
   review:
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || 40 }}
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || 55 }}
     env:
       PYTHONPATH: .:engine_v25
     steps:
@@ -28,7 +33,7 @@ jobs:
         run: exit 1
       - uses: actions/checkout@v4
       - name: Offline regression
-        run: python3 -m unittest -v test_frontier_v44 test_role_review_v43 test_organization_review_v42 test_discovery_review_v39 test_triage_v393
+        run: python3 -m unittest -v test_portal_inventory_v441 test_frontier_v44 test_role_review_v43 test_organization_review_v42 test_discovery_review_v39 test_triage_v393
       - uses: actions/download-artifact@v4
         with:
           name: v43-role-registry-handoff
@@ -45,6 +50,7 @@ jobs:
         run: |
           echo 'fa05042302ecffcc69f609f69741c83368354d440ce30492ae79a46dbdfc3340  v41_checkpoint/manifest.json' | sha256sum -c -
           python3 frontier_review_v44.py --report v43_input --checkpoint v41_checkpoint --out v44_plan
+          python3 portal_inventory_v441.py --report v43_input --checkpoint v41_checkpoint --out v44_plan/portal_source_plan --prepare-only
       - uses: actions/upload-artifact@v4
         with:
           name: v44-frontier-plan
@@ -68,5 +74,20 @@ jobs:
         with:
           name: v44-followup-report
           path: v44_live/
+          retention-days: 7
+          if-no-files-found: error
+      - name: Optional approved separate organization source inventory
+        if: success() && github.event_name == 'workflow_dispatch' && inputs.free_confirmed && inputs.portal_confirmed
+        env:
+          V441_PORTALS_CONFIRMED: 'yes'
+          V44_FREE_CONFIRMED: 'yes'
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python3 portal_inventory_v441.py --report v43_input --checkpoint v41_checkpoint --out v441_portals
+      - uses: actions/upload-artifact@v4
+        if: success() && github.event_name == 'workflow_dispatch' && inputs.free_confirmed && inputs.portal_confirmed
+        with:
+          name: v441-portal-source-review
+          path: v441_portals/
           retention-days: 7
           if-no-files-found: error
