@@ -1,0 +1,17 @@
+name: V4.5 independent evaluator tests
+on:
+  pull_request:
+    paths:
+      - 'evaluate_v45.py'
+      - 'test_evaluate_v45.py'
+      - 'validation/v45_evaluation_protocol.md'
+      - '.github/workflows/v45-evaluator.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest -v test_evaluate_v45
