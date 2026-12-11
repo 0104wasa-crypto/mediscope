@@ -30,6 +30,7 @@ def fetcher_for(api,denied,root,deadline):
             if p.port not in (None,443 if p.scheme=='https' else 80):raise old.live.Deferred('port_review')
             if p.scheme=='http' and (urlsplit(root).scheme=='https' or self.document_https or (self.checking_robots and self.robots_https)):raise old.live.Deferred('https_downgrade_review')
             if self.checking_robots:
+                if p.path!='/robots.txt' and not old.scope(u,root):raise old.live.Deferred('outside_facility_scope')
                 if p.scheme=='https':self.robots_https=True
             else:
                 if not old.scope(u,root):raise old.live.Deferred('outside_facility_scope')
