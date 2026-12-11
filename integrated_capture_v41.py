@@ -92,7 +92,7 @@ class Transport(live.Fetcher):
                 try:txt=b.decode('utf-8-sig',errors='strict')
                 except UnicodeError as e:raise live.Deferred('robots_encoding_review') from e
                 if '\x00' in txt:raise live.Deferred('robots_binary_review')
-                self.sitemaps.extend((u,v) for v,_ in robots_sitemaps(txt))
+                self.sitemaps.extend((u,v) for v,_,_ in robots_sitemaps(txt))
         return status,h,b
     def fetch(self,u,kind):
         # Exactly the observed URL, then bounded actual same-host redirects.
