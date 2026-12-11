@@ -5,7 +5,7 @@ All actual anchors (including external review links) and XML discovery retained.
 """
 import collections,gzip,hashlib,json,re,time
 from pathlib import Path
-from urllib.parse import urlsplit,unquote,urlunsplit
+from urllib.parse import urlsplit,unquote,urlunsplit,parse_qsl
 import hospital_live_review as live
 import clinic_discovery as clinic
 import discover
@@ -24,7 +24,11 @@ URL_LIMIT=20000
 CLASSIFY=dr.classify_link
 
 def public_lead(u):
-    return bool(u and dr.safe_url(u) and not SECRET_QUERY.search(urlsplit(u).query))
+    if not u or not dr.safe_url(u) or not canonical(u,u):return False
+    q=urlsplit(u).query
+    if SECRET_QUERY.search(q):return False
+    try:return not any(SECRET_QUERY.search(k+'=') for k,v in parse_qsl(q,keep_blank_values=True,max_num_fields=100))
+    except ValueError:return False
 def scope(root,u,kind='html',label=''):
     if not public_lead(u) or live.host(root)!=live.host(u) or not live.host(root):return False
     p=urlsplit(u);r=urlsplit(root)
@@ -82,8 +86,13 @@ class Transport(live.Fetcher):
         status,h,b=discover.raw_get(u)
         self.trace.append(dict(url=u,status=status,kind='robots' if self.robots_mode else k))
         if status in (401,403,429):self.stop_host(u,'HTTP '+str(status))
-        if self.robots_mode and status==200 and not re.search(br'<(?:html|!doctype|head|body)\b',b,re.I):
-            self.sitemaps.extend((u,v) for v,_ in robots_sitemaps(b.decode('utf-8-sig',errors='replace')))
+        if self.robots_mode and status==200:
+            if h.get_content_type() not in ('text/plain','application/octet-stream') and not re.search(br'<(?:html|!doctype|head|body)\b',b,re.I):raise live.Deferred('robots_content_type_review')
+            if not re.search(br'<(?:html|!doctype|head|body)\b',b,re.I):
+                try:txt=b.decode('utf-8-sig',errors='strict')
+                except UnicodeError as e:raise live.Deferred('robots_encoding_review') from e
+                if '\x00' in txt:raise live.Deferred('robots_binary_review')
+                self.sitemaps.extend((u,v) for v,_ in robots_sitemaps(txt))
         return status,h,b
     def fetch(self,u,kind):
         # Exactly the observed URL, then bounded actual same-host redirects.
@@ -246,4 +255,6 @@ def capture(f,t,rawdir,*,document_limit=14):
             elif t.requests>=live.MAX_REQUESTS:stop='request_budget'
     except (PermissionError,live.Deferred,ValueError,OSError,UnicodeError) as exc:
         stop=str(exc)[:180]
+    except Exception as exc:
+        stop='capture_error:'+type(exc).__name__
     return dict(facility=meta,capture_status='observed' if pages and not stop else 'partial_review' if pages else 'unavailable_or_no_parsed_page',result=dict(reason=stop or 'bounded_scope_observed',requests=t.requests),pages=pages,pdf_documents=pdfs,identity_strength=identity,snapshots=snapshots,issues=issues,remaining_urls=sum(v not in seen for v in queue),transport_trace=t.trace,raw_bytes=raw_bytes,verified_vacancy=False,auto_publish=False)
