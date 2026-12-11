@@ -101,3 +101,13 @@ jobs:
           path: v41_report/
           retention-days: 14
           if-no-files-found: error
+      - name: Build V4.3 role and registry aware handoff from this run
+        if: success() && github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        run: python3 role_review_v43.py --report v41_report --checkpoint v41_checkpoint --out v43_report
+      - uses: actions/upload-artifact@v4
+        if: success() && github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        with:
+          name: v43-role-registry-handoff
+          path: v43_report/
+          retention-days: 14
+          if-no-files-found: error

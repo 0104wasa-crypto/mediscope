@@ -1,0 +1,56 @@
+name: Mediscope v4.3 role and registry handoff
+on:
+  pull_request:
+    paths:
+      - '*v43.py'
+      - 'validation/organization_*_v42.json'
+      - '.github/workflows/v43-handoff.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  archived-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      PYTHONPATH: .:engine_v25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Role and registry regression
+        run: python3 -m unittest -v test_role_review_v43 test_organization_review_v42 test_discovery_review_v39 test_triage_v393
+      - uses: actions/download-artifact@v4
+        with:
+          name: v41-discovery-report
+          run-id: '48705413341'
+          github-token: ${{ github.token }}
+          path: v41_input
+      - uses: actions/download-artifact@v4
+        with:
+          name: v41-private-checkpoint
+          run-id: '48705413341'
+          github-token: ${{ github.token }}
+          path: v41_checkpoint
+      - name: Verify frozen inputs and reproduce integrated postprocessor
+        run: |
+          sha256sum -c <<'EOF'
+          283fab3b298b06986291857bd712b7d6ad1b7614e26c0b448e76afd931b7bdf4  v41_input/handoff/all_facilities.csv
+          d6d5a820b39908e187ad6c0ed4d664b7d4df97fac629556e5ccace8c1d4a5c13  v41_input/handoff/muse_primary_urls.csv
+          fa05042302ecffcc69f609f69741c83368354d440ce30492ae79a46dbdfc3340  v41_checkpoint/manifest.json
+          EOF
+          python3 role_review_v43.py --report v41_input --checkpoint v41_checkpoint --out v43_report
+          python3 - <<'PY'
+          import json
+          s=json.load(open('v43_report/summary.json'))
+          assert (s['facilities'],s['verified_page_checks'],s['old_urls'],s['primary_urls'],s['secondary_urls'])==(200,286,698,641,57)
+          assert s['fresh_queues']=={'general_review':38,'doctor_priority':31,'other_role_body_secondary':13,'doctor_role_list_review':1,'unresolved':59,'not_found_in_scope':18}
+          assert s['fresh_combined_queues']['captured_doctor_priority']==32
+          assert s['fresh_combined_queues']['registry_doctor_route']==13
+          assert s['fresh_combined_queues']['general_review']==35
+          assert s['new_requests']==0 and s['published'] is False and s['reference_labels_used'] is False
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v43-role-registry-handoff
+          path: v43_report/
+          retention-days: 14
+          if-no-files-found: error
