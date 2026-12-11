@@ -1,0 +1,72 @@
+name: Mediscope v4.4 targeted frontier review
+on:
+  pull_request:
+    paths:
+      - '*v44.py'
+      - '.github/workflows/v44-frontier.yml'
+  workflow_dispatch:
+    inputs:
+      free_confirmed:
+        type: boolean
+        default: false
+        description: Confirm 40 free runner minutes and sufficient artifact storage, paid overage disabled
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && 'discovery-pilot' || format('v44-ci-{0}', github.ref) }}
+  cancel-in-progress: false
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || 40 }}
+    env:
+      PYTHONPATH: .:engine_v25
+    steps:
+      - name: Require free allowance and main branch for live follow-up
+        if: github.event_name == 'workflow_dispatch' && (!inputs.free_confirmed || github.ref != 'refs/heads/main')
+        run: exit 1
+      - uses: actions/checkout@v4
+      - name: Offline regression
+        run: python3 -m unittest -v test_frontier_v44 test_role_review_v43 test_organization_review_v42 test_discovery_review_v39 test_triage_v393
+      - uses: actions/download-artifact@v4
+        with:
+          name: v43-role-registry-handoff
+          run-id: '48751083337'
+          github-token: ${{ github.token }}
+          path: v43_input
+      - uses: actions/download-artifact@v4
+        with:
+          name: v41-private-checkpoint
+          run-id: '48705413341'
+          github-token: ${{ github.token }}
+          path: v41_checkpoint
+      - name: Reconstruct verified frontier without site access
+        run: |
+          echo 'fa05042302ecffcc69f609f69741c83368354d440ce30492ae79a46dbdfc3340  v41_checkpoint/manifest.json' | sha256sum -c -
+          python3 frontier_review_v44.py --report v43_input --checkpoint v41_checkpoint --out v44_plan
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v44-frontier-plan
+          path: v44_plan/
+          retention-days: 14
+          if-no-files-found: error
+      - name: Install PDF parsing tools
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends poppler-utils poppler-data
+      - name: Follow only selected routes with current root, identity, terms and anchor verification
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        env:
+          V44_FREE_CONFIRMED: 'yes'
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python3 frontier_followup_v44.py --plan v44_plan/same_host_selected.csv --checkpoint v41_checkpoint --out v44_live
+      - uses: actions/upload-artifact@v4
+        if: success() && github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        with:
+          name: v44-followup-report
+          path: v44_live/
+          retention-days: 7
+          if-no-files-found: error
