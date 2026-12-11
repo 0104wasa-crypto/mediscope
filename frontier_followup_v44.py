@@ -54,14 +54,15 @@ def follow(f,targets,t,out):
             chain=json.loads(target['proposed_chain'])
             require(2<=len(chain)<=4 and chain[-1]==target['review_url'] and chain[-2]==target['source_url'] and len(set(chain))==len(chain),'invalid chain')
             if start['url']!=chain[0]:raise live.Deferred('fresh_root_changed_review')
-            prev=start
+            prev=start;incoming_doctor=False
             for i,u in enumerate(chain[1:],1):
                 last=i==len(chain)-1
                 ls=[label for v,label in fresh_edges(prev['url'],prev['text']) if v==u and scope(root,u,kind_of(u),label)]
                 if not ls:raise live.Deferred('fresh_link_not_observed')
-                label=max(ls,key=lambda l:(dr.classify_link(u,l,prev['url'])[0],contextual(u,l,prev['url'],current_doctor(prev['url'],prev['page'])),len(l)))
+                source_context=current_doctor(prev['url'],prev['page']) or incoming_doctor
+                label=max(ls,key=lambda l:(dr.classify_link(u,l,prev['url'])[0],contextual(u,l,prev['url'],source_context),len(l)))
                 if last:
-                    lv,reason=dr.classify_link(u,label,prev['url']);c=contextual(u,label,prev['url'],current_doctor(prev['url'],prev['page']))
+                    lv,reason=dr.classify_link(u,label,prev['url']);c=contextual(u,label,prev['url'],source_context)
                     if not lv and not c:raise live.Deferred('fresh_recruitment_context_missing')
                     source=prev;kind=kind_of(u)
                     dest=get(u,kind)
@@ -72,6 +73,7 @@ def follow(f,targets,t,out):
                     else:quotes=[]
                     results.append(row(target,'doctor_body_review' if quotes else 'fresh_link_and_document_review',actual_url=dest['url'],source_url=source['url'],source_sha256=source['sha'],source_raw_file=source['raw_file'],link_label=label,source_at=source['at'],observed_at=dest['at'],document_sha256=dest['sha'],document_raw_file=dest['raw_file'],doctor_quotes=' | '.join(dict.fromkeys(quotes[:5])),contextual_link=c))
                 else:
+                    incoming_doctor=bool(dr.physician(dr.norm(label)) and dr.HIRING.search(dr.norm(label)) and dr.physician(dr.location(u)) and dr.HIRING.search(dr.location(u)))
                     prev=get(u,'html')
                     if prev['url']!=u:raise live.Deferred('intermediate_redirect_review')
         except (PermissionError,live.Deferred,ValueError,OSError,UnicodeError) as e:
