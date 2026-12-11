@@ -140,7 +140,7 @@ class Transport(live.Fetcher):
             if nested-(terms|self.terms):raise live.Deferred('terms_nested_review')
             self.terms.add(v)
 
-def capture(f,t,rawdir,*,document_limit=14):
+def capture(f,t,rawdir,*,document_limit=14,context_rank=None):
     meta=blind_meta(f);root=f['website'];fid=f['facility_id']
     pages=[];pdfs=[];queue={};seen=set();issues=[];snapshots=[];raw_bytes=0
     identity='unresolved';stop='';sitemap_count=0
@@ -153,11 +153,11 @@ def capture(f,t,rawdir,*,document_limit=14):
         rawdir.mkdir(parents=True,exist_ok=True);path=rawdir/(sha+'.gz')
         if not path.exists():path.write_bytes(data);raw_bytes+=len(data)
         snapshots.append(dict(url=u,checked_at=at,content_type=ct,sha256=sha,raw_file=str(path.relative_to(rawdir.parent.parent)),bytes=len(b)))
-    def enqueue(u,label,source,kind):
+    def enqueue(u,label,source,kind,bonus=0):
         if not public_lead(u) or u in seen or not scope(root,u,kind,label):return
         if kind=='html' and urlsplit(u).scheme=='http' and t.document_https:return
         if len(queue)>=URL_LIMIT and u not in queue:return
-        sc=score(u,kind,label,source)
+        sc=max(score(u,kind,label,source),bonus)
         # Do not fetch irrelevant binaries or general media PDFs. Physician
         # PDFs and explicit recruitment PDF paths remain candidates.
         if kind=='pdf' and sc<700:return
@@ -171,6 +171,7 @@ def capture(f,t,rawdir,*,document_limit=14):
             if e['supported']:identity='name_contact'
             elif identity=='unresolved' and e['name']:identity='literal_name_only'
         parser=HTML(text);edges=[]
+        rank=context_rank(u,p.structure.units) if context_rank else None
         for h,l,k in parser.links:
             if parser.base_seen and not re.match(r'^https?://',h,re.I):continue
             v=canonical(u,h);kind=kind_of(v,k)
@@ -178,7 +179,7 @@ def capture(f,t,rawdir,*,document_limit=14):
             if edge_total>=URL_LIMIT:
                 issues.append(dict(url=u,reason='facility_edge_limit'));break
             edges.append(dict(url=v,from_url=u,link_label=l,kind=kind));edge_total+=1
-            enqueue(v,l,u,kind)
+            enqueue(v,l,u,kind,rank(v,l) if rank else 0)
         # Retain structured JobPosting title as a review cue only; raw literal
         # JSON is archived, but no inferred employment or vacancy promotion.
         jobs,err=jobposting(parser.json_scripts)
