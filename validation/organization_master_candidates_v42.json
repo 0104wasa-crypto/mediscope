@@ -1,0 +1,887 @@
+{
+  "snapshot_date": "2026-12-11",
+  "source": "Supabase public.facilities (read-only candidate name/prefecture selection, NOT approved membership)",
+  "facility_count": 110,
+  "facilities": [
+    {
+      "facility_id": "clinic:1121100090200",
+      "name": "川口診療所",
+      "address": "埼玉県川口市仲町１ー３６",
+      "website": "https://kawaguchi-sukoyaka.com/",
+      "prefecture": "埼玉県",
+      "facility_type": "clinic"
+    },
+    {
+      "facility_id": "clinic:1121100129100",
+      "name": "さいわい診療所",
+      "address": "埼玉県川口市西青木５－１－４０",
+      "website": "http://saiwai-cl.jp/",
+      "prefecture": "埼玉県",
+      "facility_type": "clinic"
+    },
+    {
+      "facility_id": "clinic:1121101206400",
+      "name": "大井協同診療所",
+      "address": "埼玉県ふじみ野市ふじみ野１－１－１５",
+      "website": "http://ohikyoudou.mcp-saitamawest.jp/",
+      "prefecture": "埼玉県",
+      "facility_type": "clinic"
+    },
+    {
+      "facility_id": "clinic:1121101468700",
+      "name": "所沢診療所",
+      "address": "埼玉県所沢市宮本町２－２３－３４",
+      "website": "http://tokoshin.mcp-saitamawest.jp/",
+      "prefecture": "埼玉県",
+      "facility_type": "clinic"
+    },
+    {
+      "facility_id": "clinic:1121102878500",
+      "name": "行田協立診療所",
+      "address": "埼玉県行田市本丸１８－３",
+      "website": "http://www.gyouda-clinic.coop/",
+      "prefecture": "埼玉県",
+      "facility_type": "clinic"
+    },
+    {
+      "facility_id": "clinic:1121103141700",
+      "name": "かすかべ生協診療所",
+      "address": "埼玉県春日部市谷原２－４－１２",
+      "website": "http://www.kasukabe-sin.net/",
+      "prefecture": "埼玉県",
+      "facility_type": "clinic"
+    },
+    {
+      "facility_id": "clinic:1121103912400",
+      "name": "おおみや診療所",
+      "address": "埼玉県さいたま市西区指扇１１００－２",
+      "website": "https://oomiya.info/#",
+      "prefecture": "埼玉県",
+      "facility_type": "clinic"
+    },
+    {
+      "facility_id": "clinic:1121104082300",
+      "name": "品川美容外科　大宮院",
+      "address": "埼玉県さいたま市大宮区桜木町２－１－１　アルシェ　８Ｆ",
+      "website": "http://www.shinagawa.com/",
+      "prefecture": "埼玉県",
+      "facility_type": "clinic"
+    },
+    {
+      "facility_id": "clinic:1121104521300",
+      "name": "浦和民主診療所",
+      "address": "埼玉県さいたま市浦和区北浦和",
+      "website": "https://www.urasin.org/",
+      "prefecture": "埼玉県",
+      "facility_type": "clinic"
+    },
+    {
+      "facility_id": "clinic:1121122391000",
+      "name": "品川スキンクリニック大宮院",
+      "address": "埼玉県さいたま市大宮区桜木町２－１－１　アルシェ８階",
+      "website": "http://www.shinagawa-skin.com/cliniclist/omiya_skin.html",
+      "prefecture": "埼玉県",
+      "facility_type": "clinic"
+    },
+    {
+      "facility_id": "clinic:1121124120900",
+      "name": "医療法人社団武蔵野会ＴＭＧサテライトクリニック朝霞台",
+      "address": "埼玉県朝霞市西弁財１丁目８番２１号",
+      "website": "https://tmgsatellitecl-asakadai.jp/",
+      "prefecture": "埼玉県",
+      "facility_type": "clinic"
+    },
+    {
+      "facility_id": "clinic:1121125343600",
+      "name": "医療法人元気会わかさクリニック所沢",
+      "address": "埼玉県所沢市くすのき台３－４－４　シムラビル１階",
+      "website": "https://www.wakasaclinic-tokorozawa.com/",
+      "prefecture": "埼玉県",
+      "facility_type": "clinic"
+    },
+    {
+      "facility_id": "clinic:1121126102100",
+      "name": "医療法人社団東光会戸田中央病理診断科クリニック",
+      "address": "埼玉県戸田市本町一丁目１４番１号３階",
+      "website": "https://pathol-ins.tmg.or.jp/",
+      "prefecture": "埼玉県",
+      "facility_type": "clinic"
+    },
+    {
+      "facility_id": "clinic:1221230000184",
+      "name": "医療法人元気会わかさクリニック津田沼",
+      "address": "千葉県習志野市津田沼１－４－３４新津田沼パスタビル４階",
+      "website": "https://www.wakasaclinic-tsudanuma.com/",
+      "prefecture": "千葉県",
+      "facility_type": "clinic"
+    },
+    {
+      "facility_id": "clinic:1321315421995",
+      "name": "医療法人社団時正会　佐々整形外科・透析クリニック",
+      "address": "東京都西東京市田無町４－１５－１２　ＯＮＥ　ＦＯＲ　ＡＬＬ西東京　２階",
+      "website": "https://ofa-nishitokyo.com/clinic/",
+      "prefecture": "東京都",
+      "facility_type": "clinic"
+    },
+    {
+      "facility_id": "clinic:1321315422001",
+      "name": "医療法人社団時正会　佐々在宅クリニック",
+      "address": "東京都西東京市田無町４－１５－１２　ＯＮＥ　ＦＯＲ　ＡＬＬ西東京１階",
+      "website": "https://ofa-nishitokyo.com/houmon/",
+      "prefecture": "東京都",
+      "facility_type": "clinic"
+    },
+    {
+      "facility_id": "clinic:1322134218980",
+      "name": "わかさクリニック西日暮里",
+      "address": "東京都荒川区西日暮里１－５９－１１",
+      "website": null,
+      "prefecture": "東京都",
+      "facility_type": "clinic"
+    },
+    {
+      "facility_id": "clinic:1322136700028",
+      "name": "医療法人社団翔和仁誠会　おしあげ耳鼻咽喉科",
+      "address": "東京都墨田区横川３－１１－１４　マツマルビル２Ｆ",
+      "website": "http://oshiage-ent.com",
+      "prefecture": "東京都",
+      "facility_type": "clinic"
+    },
+    {
+      "facility_id": "clinic:1322136800055",
+      "name": "医療法人社団翔和仁誠会豊洲ベイシティクリニック耳鼻咽喉科",
+      "address": "東京都江東区豊洲２－２－１　アーバンドックららぽーと３　４Ｆ",
+      "website": "http://toyosu.sho-jin.com/",
+      "prefecture": "東京都",
+      "facility_type": "clinic"
+    },
+    {
+      "facility_id": "clinic:1322136800214",
+      "name": "豊洲レディースクリニック",
+      "address": "東京都江東区豊洲５－２－１２　豊洲ＢＡＹＳＩＤＥクリニックビル６・７Ｆ",
+      "website": "https://www.toyosu-ladies.clinic/access.html",
+      "prefecture": "東京都",
+      "facility_type": "clinic"
+    },
+    {
+      "facility_id": "clinic:1322137100006",
+      "name": "医療法人社団翔和仁誠会　あおぞら耳鼻咽喉科",
+      "address": "東京都府中市宮町１ー１００　ルシーニュ４階",
+      "website": "http://www.sho-jin.com",
+      "prefecture": "東京都",
+      "facility_type": "clinic"
+    },
+    {
+      "facility_id": "clinic:1322137100026",
+      "name": "医療法人社団翔和仁誠会　あすなろクリニック",
+      "address": "東京都府中市宮町１－１００　ルシーニュ４階",
+      "website": "http://www.sho-jin.com",
+      "prefecture": "東京都",
+      "facility_type": "clinic"
+    },
+    {
+      "facility_id": "clinic:1322137100052",
+      "name": "医療法人社団翔和仁誠会　調布駅前クリニック耳鼻咽喉科",
+      "address": "東京都調布市布田４－１７－１０　セントラルレジデンス調布３０１－２",
+      "website": "http://www.sho-jin.com",
+      "prefecture": "東京都",
+      "facility_type": "clinic"
+    },
+    {
+      "facility_id": "clinic:1322137100267",
+      "name": "医療法人社団翔和仁誠会　小金井わかば耳鼻咽喉科",
+      "address": "東京都小金井市本町６－２－３０　ＳＯＣＯＬＡ武蔵小金井クロス２Ｆ",
+      "website": "https://koganei-wakaba.com",
+      "prefecture": "東京都",
+      "facility_type": "clinic"
+    },
+    {
+      "facility_id": "clinic:1322137100341",
+      "name": "医療法人元気会　わかさクリニック三鷹",
+      "address": "東京都武蔵野市西久保１－３－１０　中島ビル２Ｆ",
+      "website": "https://www.wakasaclinic-mitaka.com",
+      "prefecture": "東京都",
+      "facility_type": "clinic"
+    },
+    {
+      "facility_id": "clinic:1322137100361",
+      "name": "医療法人元気会わかさクリニック調布",
+      "address": "東京都調布市小島町３－６９－２　第一荒井麗峰ビル３Ｆ",
+      "website": "https://www.wakasaclinic-chofu.com/access",
+      "prefecture": "東京都",
+      "facility_type": "clinic"
+    },
+    {
+      "facility_id": "clinic:1322137100362",
+      "name": "医療法人元気会　わかさクリニック府中",
+      "address": "東京都府中市宮西町５－８－１　モンサラット府中２０１号",
+      "website": "https://www.wakasaclinic-fuchu.com",
+      "prefecture": "東京都",
+      "facility_type": "clinic"
+    },
+    {
+      "facility_id": "clinic:1322137419010",
+      "name": "医療法人社団翔和仁誠会　耳鼻咽喉科多摩センタークリニック",
+      "address": "東京都多摩市落合１ー９ー３　セゾン・ド・大貫ビル４階",
+      "website": "https://tamacenter.sho-jin.or.jp/",
+      "prefecture": "東京都",
+      "facility_type": "clinic"
+    },
+    {
+      "facility_id": "clinic:1322137940110",
+      "name": "あすなろクリニック",
+      "address": "東京都立川市柴崎町２－２－２０　タニザワビル３Ｆ",
+      "website": "https://www.asunaroclinic.jp/",
+      "prefecture": "東京都",
+      "facility_type": "clinic"
+    },
+    {
+      "facility_id": "clinic:1322139100074",
+      "name": "医療法人社団翔和仁誠会　東京みみ・はな・のどサージクリニック",
+      "address": "東京都多摩市関戸２－６６－１",
+      "website": "https://tokyo-ent-surgi.com",
+      "prefecture": "東京都",
+      "facility_type": "clinic"
+    },
+    {
+      "facility_id": "clinic:1322139106040",
+      "name": "医療法人社団翔和仁誠会　たかまつ耳鼻咽喉科クリニック",
+      "address": "東京都多摩市永山１－１４－２　キャスケード１　１階",
+      "website": "https://takamatsu.sho-jin.or.jp/",
+      "prefecture": "東京都",
+      "facility_type": "clinic"
+    },
+    {
+      "facility_id": "clinic:1322139219780",
+      "name": "医療法人社団翔和仁誠会　立川南口耳鼻咽喉科",
+      "address": "東京都立川市柴崎町３－１０－５　大雅ビル１０２",
+      "website": "http://www.sho-jin.com",
+      "prefecture": "東京都",
+      "facility_type": "clinic"
+    },
+    {
+      "facility_id": "clinic:1322139507230",
+      "name": "医療法人社団翔和仁誠会　国領駅前耳鼻科",
+      "address": "東京都調布市国領町３－１０－２４　レジェンド国領１階",
+      "website": "https://sho-jin.or.jp/",
+      "prefecture": "東京都",
+      "facility_type": "clinic"
+    },
+    {
+      "facility_id": "clinic:1322139507360",
+      "name": "医療法人社団翔和仁誠会　国領駅前クリニック",
+      "address": "東京都調布市国領町３－１０－２４　レジェンド国領２階",
+      "website": "https://sho-jin.or.jp/",
+      "prefecture": "東京都",
+      "facility_type": "clinic"
+    },
+    {
+      "facility_id": "clinic:1322139700168",
+      "name": "医療法人元気会　わかさクリニックひばりが丘",
+      "address": "東京都西東京市ひばりが丘北３－３－１４　モンマビル３Ｆ",
+      "website": "https://www.wakasaclinic-hibarigaoka.com",
+      "prefecture": "東京都",
+      "facility_type": "clinic"
+    },
+    {
+      "facility_id": "clinic:1421423685000",
+      "name": "医療法人横浜未���ヘルスケアシステム　戸塚共立あさひクリニック",
+      "address": "神奈川県横浜市戸塚区戸塚町",
+      "website": "https://tk1-asahi.com/clinic.html",
+      "prefecture": "神奈川県",
+      "facility_type": "clinic"
+    },
+    {
+      "facility_id": "clinic:1421424576000",
+      "name": "医療法人横浜未来ヘルスケアシステム　戸塚共立レディースクリニック",
+      "address": "神奈川県横浜市戸塚区戸塚町１５７－３",
+      "website": "http://www.ofa-yokohama.com/ladies/",
+      "prefecture": "神奈川県",
+      "facility_type": "clinic"
+    },
+    {
+      "facility_id": "hospital:1111100002609",
+      "name": "ふれあい生協病院",
+      "address": "埼玉県川口市木曽呂１３０２－１",
+      "website": "https://fureai-hp.com/",
+      "prefecture": "埼玉県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1111100017100",
+      "name": "埼玉協同病院",
+      "address": "埼玉県川口市木曽呂１３１７",
+      "website": "http://www.kyoudou-hp.com",
+      "prefecture": "埼玉県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1111100023600",
+      "name": "ＬｅＭｏｎみんなの病院",
+      "address": "埼玉県戸田市笹目南町２０番１６号",
+      "website": "http://www.kodaira.life",
+      "prefecture": "埼玉県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1111100025200",
+      "name": "医療法人社団東光会　戸田中央産院",
+      "address": "埼玉県戸田市上戸田２－２６－３",
+      "website": "http://www.todasanin.jp/",
+      "prefecture": "埼玉県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1111100026000",
+      "name": "医療法人社団東光会　戸田中央総合病院",
+      "address": "埼玉県戸田市本町１－１９－３",
+      "website": "http://www.chuobyoin.or.jp",
+      "prefecture": "埼玉県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1111100027900",
+      "name": "戸田中央リハビリテーション病院",
+      "address": "埼玉県戸田市新曽南４－１－２９",
+      "website": "https://www.toda-reha.jp/",
+      "prefecture": "埼玉県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1111100719200",
+      "name": "医療法人社団武蔵野会　ＴＭＧあさか医療センター",
+      "address": "埼玉県朝霞市溝沼１３４０―１",
+      "website": "http://www.asakadai-hp.jp/",
+      "prefecture": "埼玉県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1111100722200",
+      "name": "医療法人社団武蔵野会　新座志木中央総合病院",
+      "address": "埼玉県新座市東北１－７－２",
+      "website": "http://www.niizashiki-hp.jp",
+      "prefecture": "埼玉県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1111100723000",
+      "name": "医療法人社団武蔵野会　新座病院",
+      "address": "埼玉県新座市堀ノ内",
+      "website": "http://www.niizahsp.jp/",
+      "prefecture": "埼玉県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1111101130000",
+      "name": "医療法人社団東光会　東所沢病院",
+      "address": "埼玉県所沢市城",
+      "website": "http://www.h-tokoro.jp/",
+      "prefecture": "埼玉県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1111101139400",
+      "name": "埼玉西協同病院",
+      "address": "埼玉県所沢市中富",
+      "website": "http://nishikyoudou.mcp-saitamawest.jp/",
+      "prefecture": "埼玉県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1111102377500",
+      "name": "熊谷生協病院",
+      "address": "埼玉県熊谷市上之３８５４",
+      "website": "http://www.kumagaya-hospital.coop",
+      "prefecture": "埼玉県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1111108754400",
+      "name": "秩父生協病院",
+      "address": "埼玉県秩父市阿保町１－１１",
+      "website": "http://www.chichibu-ch.or.jp/",
+      "prefecture": "埼玉県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1111108758700",
+      "name": "医療法人徳洲会　皆野病院",
+      "address": "埼玉県秩父郡皆野町皆野２０３１－１",
+      "website": "https://www.minano-hospital.jp",
+      "prefecture": "埼玉県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1111108946600",
+      "name": "医療法人徳洲会　羽生総合病院",
+      "address": "埼玉県羽生市下岩瀬４４６",
+      "website": "http://www.fureaihosp.or.jp/hanyuhp/index.html",
+      "prefecture": "埼玉県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1111122740000",
+      "name": "医療法人社団武蔵野会ＴＭＧ宗岡中央病院",
+      "address": "埼玉県志木市上宗岡",
+      "website": "http://www.muneoka-hp.jp/",
+      "prefecture": "埼玉県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1111124890400",
+      "name": "さいたま記念病院",
+      "address": "埼玉県さいたま市見沼区東宮下字西１９６",
+      "website": "www.saitamakinen-h.or.jp/",
+      "prefecture": "埼玉県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1111125374600",
+      "name": "医療法人社団晃悠会　ふじみの救急病院",
+      "address": "埼玉県入間郡三芳町北永井９９７－５",
+      "website": "https://koyu-kai.jp",
+      "prefecture": "埼玉県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1211200018300",
+      "name": "医療法人徳洲会　鎌ケ谷総合病院",
+      "address": "千葉県鎌ケ谷市初富９２９－６",
+      "website": "http://www.kamagaya-hp.jp",
+      "prefecture": "千葉県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1211200583500",
+      "name": "東京歯科大学市川総合病院",
+      "address": "千葉県市川市菅野５丁目１１－１３",
+      "website": "https://www.tdc.ac.jp/igh/tabid/734/Default.aspx",
+      "prefecture": "千葉県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1211201361700",
+      "name": "医療法人　徳洲会　千葉西総合病院",
+      "address": "千葉県松戸市金ケ作１０７－１",
+      "website": "http://www.chibanishi-hp.or.jp",
+      "prefecture": "千葉県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1211202256000",
+      "name": "医療法人徳洲会　野田総合病院",
+      "address": "千葉県野田市横内２９番１",
+      "website": "https://nodasougou-hp.jp/",
+      "prefecture": "千葉県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1211202432500",
+      "name": "医療法人社団東光会　北総白井病院",
+      "address": "千葉県白井市根３２５－２－１",
+      "website": "https://hokusoushiroi-hp.tmg.or.jp/",
+      "prefecture": "千葉県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1211202445700",
+      "name": "医療法人徳洲会　四街道徳洲会病院",
+      "address": "千葉県四街道市吉岡１８３０－１",
+      "website": "https://yotsutoku.jp/",
+      "prefecture": "千葉県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1211203729000",
+      "name": "医療法人社団東光会　茂原中央病院",
+      "address": "千葉県茂原市下永吉７９６",
+      "website": "http://mobarachuobyoin.jp",
+      "prefecture": "千葉県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1211204024000",
+      "name": "医療法人徳洲会　館山病院",
+      "address": "千葉県館山市北条５２０番地１",
+      "website": "https://tateyama-hp.com",
+      "prefecture": "千葉県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1211205436400",
+      "name": "独立行政法人国立病院機構千葉東病院",
+      "address": "千葉県千葉市中央区仁戸名町６７３",
+      "website": "http://www.chiba-easthp.jp/",
+      "prefecture": "千葉県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1211222869900",
+      "name": "医療法人徳洲会　千葉徳洲会病院",
+      "address": "千葉県船橋市高根台２－１１－１",
+      "website": "http://www.chibatoku.or.jp",
+      "prefecture": "千葉県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1211223621700",
+      "name": "医療法人徳洲会　成田富里徳洲会病院",
+      "address": "千葉県富里市日吉台",
+      "website": "https://www.naritatomisato.jp/",
+      "prefecture": "千葉県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1211226701500",
+      "name": "くぼのやウィメンズホスピタル",
+      "address": "千葉県柏市中央２－２－１２",
+      "website": "http://www.kubonoya.or.jp",
+      "prefecture": "千葉県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1211226716300",
+      "name": "国際医療福祉大学成田病院",
+      "address": "千葉県成田市畑ケ田８５２",
+      "website": "http://naritahospital.iuhw.ac.jp/",
+      "prefecture": "千葉県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1311130300170",
+      "name": "国立研究開発法人国立がん研究センター中央病院",
+      "address": "東京都中央区築地５－１－１",
+      "website": "https://www.ncc.go.jp/jp/ncch/d002/access/index.html",
+      "prefecture": "東京都",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1311130500260",
+      "name": "国際医療福祉大学三田病院",
+      "address": "東京都港区三田１－４－３",
+      "website": "https://mita.iuhw.ac.jp/access/index.html",
+      "prefecture": "東京都",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1311131902210",
+      "name": "医療法人社団空と大地　大崎病院東京ハートセンター",
+      "address": "東京都品川区北品川５－４－１２",
+      "website": "http://www.tokyoheart.or.jp/",
+      "prefecture": "東京都",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1311132300350",
+      "name": "医療法人横浜未来ヘルスケアシステム　大田池上病院",
+      "address": "東京都大田区池上２－７－１０",
+      "website": "http://www.matsuihsp.or.jp/",
+      "prefecture": "東京都",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1311132400380",
+      "name": "医療法人社団七仁会　田園調布中央病院",
+      "address": "東京都大田区田園調布１－５４－９",
+      "website": "http://denenchofu-hp.jp/",
+      "prefecture": "東京都",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1311132500570",
+      "name": "医療法人社団森と海東京　東京蒲田病院",
+      "address": "東京都大田区西蒲田７－１０－１",
+      "website": "https://www.t-kamata-hosp.or.jp",
+      "prefecture": "東京都",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1311132900880",
+      "name": "医療法人横浜未来ヘルスケアシステム　奥沢病院",
+      "address": "東京都世田谷区奥沢２－１１－１１",
+      "website": "http://www.okusawahp.jp/",
+      "prefecture": "東京都",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1311137303880",
+      "name": "医療法人社団東光会　八王子山王病院",
+      "address": "東京都八王子市中野山王２－１５－１６",
+      "website": "https://hachioji-sannou.or.jp/",
+      "prefecture": "東京都",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1311137502960",
+      "name": "医療法人社団　康心会　ふれあい町田ホスピタル",
+      "address": "東京都町田市小山ケ丘１－３－８",
+      "website": "http://fureai-g.or.jp/machida-hp/",
+      "prefecture": "東京都",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1311138200250",
+      "name": "医療法人社団時正会　佐々総合病院",
+      "address": "東京都西東京市田無町４－２４－１５",
+      "website": "http://www.sassa-hospital.com/",
+      "prefecture": "東京都",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1311138200410",
+      "name": "医療法人社団東光会　西東京中央総合病院",
+      "address": "東京都西東京市芝久保町２－４－１９",
+      "website": "http://www.nishitokyo-chuobyoin.jp",
+      "prefecture": "東京都",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1311138300860",
+      "name": "医療法人社団武蔵野会　一橋病院",
+      "address": "東京都小平市学園西町１－２－２５",
+      "website": "https://www.hitotsubashi-hp.or.jp/access/",
+      "prefecture": "東京都",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1311138300990",
+      "name": "医療法人社団武蔵野会　小平中央リハビリテーション病院",
+      "address": "東京都小平市鈴木町１－１４６",
+      "website": "http://kodaira-reha.chuobyoin.or.jp",
+      "prefecture": "東京都",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1311139200390",
+      "name": "医療法人徳洲会　東京西徳洲会病院",
+      "address": "東京都昭島市松原町３－１－１",
+      "website": "https://www.tokyonishi-hp.or.jp/",
+      "prefecture": "東京都",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1311139700001",
+      "name": "医療法人徳洲会　武蔵野徳洲会病院",
+      "address": "東京都西東京市向台町３－５－４８",
+      "website": "https://www.musatoku.com/",
+      "prefecture": "東京都",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1311314370078",
+      "name": "医療法人社団晃悠会　むさしの救急病院",
+      "address": "東京都小平市小川東町１－２４－１",
+      "website": "musashino.koyu-kai.jp",
+      "prefecture": "東京都",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1411400001600",
+      "name": "ふれあい平塚ホスピタル",
+      "address": "神奈川県平塚市袖ケ浜１－１２",
+      "website": "http://www.fureai-g.or.jp/fhh/",
+      "prefecture": "神奈川県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1411400408900",
+      "name": "医療法人徳洲会　清川病院",
+      "address": "神奈川県鎌倉市小町",
+      "website": "http://www.kiyokawa-hp.or.jp",
+      "prefecture": "神奈川県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1411400419400",
+      "name": "医療法人徳洲会　湘南鎌倉総合病院",
+      "address": "神奈川県鎌倉市岡本１３７０番１",
+      "website": "http://www.shonankamakura.or.jp/",
+      "prefecture": "神奈川県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1411400420800",
+      "name": "医療法人徳洲会葉山ハートセンター",
+      "address": "神奈川県三浦郡葉山町下山口１８９８－１",
+      "website": "http://www.hayamaheart.gr.jp",
+      "prefecture": "神奈川県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1411401282000",
+      "name": "医療法人社団神愛会　オアシス湘南病院",
+      "address": "神奈川県海老名市中河内１２２７番地１",
+      "website": "https://shinnaikai-medical.or.jp",
+      "prefecture": "神奈川県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1411401288000",
+      "name": "医療法人　徳洲会　湘南厚木病院",
+      "address": "神奈川県厚木市温水１１８－１",
+      "website": "http://www.shonan-atsugi.jp",
+      "prefecture": "神奈川県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1411402308300",
+      "name": "医療法人徳洲会大和徳洲会病院",
+      "address": "神奈川県大和市中央４－４－１２",
+      "website": "http://www.yth.or.jp",
+      "prefecture": "神奈川県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1411402665100",
+      "name": "茅ケ崎新北陵病院",
+      "address": "神奈川県茅ヶ崎市行谷５８３ー１",
+      "website": "http://www.fureai-g.or.jp/hokuryou/",
+      "prefecture": "神奈川県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1411402666000",
+      "name": "茅ケ崎中央病院",
+      "address": "神奈川県茅ヶ崎市茅ヶ崎",
+      "website": "https://fg-cchp.jp/",
+      "prefecture": "神奈川県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1411402667800",
+      "name": "湘南さくら病院",
+      "address": "神奈川県茅ヶ崎市下寺尾１８３３",
+      "website": "http://www.fureai-g.or.jp/sakura/hospital.html",
+      "prefecture": "神奈川県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1411402668600",
+      "name": "湘南東部総合病院",
+      "address": "神奈川県茅ヶ崎市西久保５００",
+      "website": "https://fg-sthp.jp/",
+      "prefecture": "神奈川県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1411404478100",
+      "name": "医療法人徳洲会　横浜日野病院",
+      "address": "神奈川県横浜市港南区日野３－９－３",
+      "website": "http://hino-hospital.com/index.html",
+      "prefecture": "神奈川県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1411406261500",
+      "name": "医療法人社団武蔵野会牧野記念病院",
+      "address": "神奈川県横浜市緑区鴨居２－２１－１１",
+      "website": "https://makino-hp.jp",
+      "prefecture": "神奈川県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1411406468500",
+      "name": "ふれあい東戸塚ホスピタル",
+      "address": "神奈川県横浜市戸塚区上品濃１６－８",
+      "website": "http://www.fureai-g.or.jp/ht-hosp/",
+      "prefecture": "神奈川県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1411406473100",
+      "name": "医療法人横浜未来ヘルスケアシステム　戸塚共立第２病院",
+      "address": "神奈川県横浜市戸塚区吉田町５７９番地１",
+      "website": "http://www.tk2-hospital.com/",
+      "prefecture": "神奈川県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1411406475800",
+      "name": "医療法人横浜未来ヘルスケアシステム　戸塚共立第１病院",
+      "address": "神奈川県横浜市戸塚区戸塚町１１６",
+      "website": "http://www.tmg.or.jp/totsuka/",
+      "prefecture": "神奈川県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1411408638700",
+      "name": "医療法人社団ハートフル川崎病院",
+      "address": "神奈川県川崎市高津区下野毛",
+      "website": "http://www.hkh.or.jp/",
+      "prefecture": "神奈川県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1411409482700",
+      "name": "医療法人　徳洲会　湘南病院",
+      "address": "神奈川県横須賀市鷹取１－１－１",
+      "website": "http://www.shonanhp.or.jp",
+      "prefecture": "神奈川県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1411410059200",
+      "name": "医療法人徳洲会山内病院",
+      "address": "神奈川県藤沢市南藤沢４－６",
+      "website": "http://www.yamauchi.or.jp",
+      "prefecture": "神奈川県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1411420307300",
+      "name": "ふれあい鶴見ホスピタル",
+      "address": "神奈川県横浜市鶴見区東寺尾４－４－２２",
+      "website": "http://www.fureai-g.or.jp/tsu/tsurumihp.htm",
+      "prefecture": "神奈川県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1411420833400",
+      "name": "医療法人横浜未来ヘルスケアシステム戸塚共立いずみ野病院",
+      "address": "神奈川県横浜市泉区和泉中央北１－４０－３４",
+      "website": "http://www.tkr-hospital.com/",
+      "prefecture": "神奈川県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1411422549200",
+      "name": "医療法人徳洲会湘南藤沢徳洲会病院",
+      "address": "神奈川県藤沢市辻堂神台１－５－１",
+      "website": "http://fujisawatokushukai.jp/",
+      "prefecture": "神奈川県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1411423780600",
+      "name": "医療法人徳洲会　茅ヶ崎徳洲会病院",
+      "address": "神奈川県茅ヶ崎市幸町１４－１",
+      "website": "http://www.chigasakitokushukai.jp/",
+      "prefecture": "神奈川県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1411424977400",
+      "name": "医療法人横浜未来ヘルスケアシステムよこすか浦賀病院",
+      "address": "神奈川県横須賀市西浦賀１－１１－１",
+      "website": "http://www.uraga-hp.com/",
+      "prefecture": "神奈川県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1411425054300",
+      "name": "医療法人社団　武蔵野会　牧野リハビリテーション病院",
+      "address": "神奈川県横浜市緑区鴨居３丁目３２番３３号",
+      "website": "https://makino-reha.jp/",
+      "prefecture": "神奈川県",
+      "facility_type": "hospital"
+    },
+    {
+      "facility_id": "hospital:1411428603300",
+      "name": "医療法人徳洲会　湘南大磯病院",
+      "address": "神奈川県中郡大磯町月京２１－１",
+      "website": "https://oisoth.jp",
+      "prefecture": "神奈川県",
+      "facility_type": "hospital"
+    }
+  ]
+}
