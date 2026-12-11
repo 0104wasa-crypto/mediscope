@@ -1,0 +1,50 @@
+name: Mediscope v4.2 organization registry review
+on:
+  pull_request:
+    paths:
+      - '*v42.py'
+      - 'validation/organization_*_v42.json'
+      - '.github/workflows/v42-registry.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  offline-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      PYTHONPATH: .:engine_v25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Offline registry and proof regression
+        run: |
+          python3 -m unittest -v test_organization_review_v42 test_discovery_review_v39 test_triage_v393
+      - uses: actions/download-artifact@v4
+        with:
+          name: v41-discovery-report
+          run-id: '48705413341'
+          github-token: ${{ github.token }}
+          path: v41_input
+      - name: Verify actual V4.1 artifact and enrich archived results
+        run: |
+          cd v41_input
+          sha256sum -c <<'EOF'
+          283fab3b298b06986291857bd712b7d6ad1b7614e26c0b448e76afd931b7bdf4  handoff/all_facilities.csv
+          d6d5a820b39908e187ad6c0ed4d664b7d4df97fac629556e5ccace8c1d4a5c13  handoff/muse_primary_urls.csv
+          EOF
+          cd ..
+          python3 organization_review_v42.py --prior v41_input --out v42_report
+          python3 - <<'PY'
+          import json
+          s=json.load(open('v42_report/summary.json'))
+          assert s['total']['facilities']==200 and s['fresh_160']['facilities']==160
+          assert s['menu_secondary']==23 and s['new_primary_urls']==698
+          assert s['published'] is False and s['new_site_requests']==0
+          assert s['independent_accuracy_verified'] is False and s['stale_matches']==0
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v42-registry-review-report
+          path: v42_report/
+          retention-days: 14
+          if-no-files-found: error
