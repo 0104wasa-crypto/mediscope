@@ -1,0 +1,68 @@
+name: Mediscope v3.9.2 transport-state repair
+on:
+  pull_request:
+    paths:
+      - '*v392.py'
+      - '.github/workflows/v392-transport.yml'
+  workflow_dispatch:
+    inputs:
+      free_confirmed:
+        type: boolean
+        default: false
+        description: Confirm at least 15 minutes free allowance and paid overage disabled
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && 'discovery-pilot' || format('v392-ci-{0}', github.ref) }}
+  cancel-in-progress: false
+jobs:
+  repair:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || 15 }}
+    env:
+      PYTHONPATH: .:engine_v25
+    steps:
+      - name: Require free allowance and main branch
+        if: github.event_name == 'workflow_dispatch' && (!inputs.free_confirmed || github.ref != 'refs/heads/main')
+        run: exit 1
+      - uses: actions/checkout@v4
+      - name: Test original failure and repaired transport
+        run: |
+          python3 -m unittest -v test_transport_recovery_v392 test_identity_recovery_v391 test_discovery_review_v39
+      - uses: actions/download-artifact@v4
+        with:
+          name: v39-discovery-review-report
+          run-id: '48672005644'
+          github-token: ${{ github.token }}
+          path: v39_input
+      - uses: actions/download-artifact@v4
+        with:
+          name: v391-identity-recovery-report
+          run-id: '48683119078'
+          github-token: ${{ github.token }}
+          path: v391_input
+      - name: Offline verified selection and combined baseline
+        run: |
+          python3 transport_recovery_v392.py --input v39_input/combined/all_facilities.csv --urls v39_input/combined/muse_urls.csv --prior v391_input/v391_live/recovery_results.json --out v392_plan --prepare-only
+          python3 - <<'PY'
+          import json
+          s=json.load(open('v392_plan/summary.json'))
+          assert (s['facilities'],s['candidate_facilities'],s['high_facilities'],s['unresolved_facilities'],s['url_candidates'],s['requests'])==(140,74,22,37,338,0)
+          assert s['published'] is False
+          PY
+      - name: Repair six transport-state stops only
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        env:
+          V392_FREE_CONFIRMED: 'yes'
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python3 transport_recovery_v392.py --input v39_input/combined/all_facilities.csv --urls v39_input/combined/muse_urls.csv --prior v391_input/v391_live/recovery_results.json --out v392_live
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v392-transport-recovery-report
+          path: |
+            v392_plan/
+            v392_live/
+          retention-days: 14
+          if-no-files-found: error
