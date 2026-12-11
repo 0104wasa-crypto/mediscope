@@ -1,0 +1,1067 @@
+{
+  "schema_version": 1,
+  "reviewed_at": "2026-12-11",
+  "scope": "Official published membership/recruitment pages reviewed via web; source-backed navigation routes only; no crawl authorization or vacancy claims. Lists are curated subsets, not exhaustive.",
+  "groups": [
+    {
+      "organization_id": "tokushukai",
+      "label": "徳洲会",
+      "portal_url": "https://dr.tokushukai.or.jp/jobs/fulltime/",
+      "membership_source_url": "https://dr.tokushukai.or.jp/workplace/",
+      "route_kind": "group_membership",
+      "reviewed_at": "2026-12-11",
+      "notes": "公式職場検索に掲載された病院。個別求人・配属は未確認。",
+      "members": [
+        {
+          "name": "東京西徳洲会病院",
+          "prefecture": "東京都",
+          "location": "",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "大崎病院東京ハートセンター",
+          "prefecture": "東京都",
+          "location": "",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "東京蒲田病院",
+          "prefecture": "東京都",
+          "location": "",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "むさしの救急病院",
+          "prefecture": "東京都",
+          "location": "",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "武蔵野徳洲会病院",
+          "prefecture": "東京都",
+          "location": "",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "湘南藤沢徳洲会病院",
+          "prefecture": "神奈川県",
+          "location": "",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "大和徳洲会病院",
+          "prefecture": "神奈川県",
+          "location": "",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "湘南鎌倉総合病院",
+          "prefecture": "神奈川県",
+          "location": "",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "湘南病院",
+          "prefecture": "神奈川県",
+          "location": "横須賀市",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "湘南大磯病院",
+          "prefecture": "神奈川県",
+          "location": "",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "清川病院",
+          "prefecture": "神奈川県",
+          "location": "",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "山内病院",
+          "prefecture": "神奈川県",
+          "location": "",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "葉山ハートセンター",
+          "prefecture": "神奈川県",
+          "location": "",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "横浜日野病院",
+          "prefecture": "神奈川県",
+          "location": "",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "湘南厚木病院",
+          "prefecture": "神奈川県",
+          "location": "",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "茅ヶ崎徳洲会病院",
+          "prefecture": "神奈川県",
+          "location": "",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "羽生総合病院",
+          "prefecture": "埼玉県",
+          "location": "",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "さいたま記念病院",
+          "prefecture": "埼玉県",
+          "location": "",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "皆野病院",
+          "prefecture": "埼玉県",
+          "location": "",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "ふじみの救急病院",
+          "prefecture": "埼玉県",
+          "location": "",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "千葉徳洲会病院",
+          "prefecture": "千葉県",
+          "location": "",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "野田総合病院",
+          "prefecture": "千葉県",
+          "location": "",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "千葉西総合病院",
+          "prefecture": "千葉県",
+          "location": "",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "館山病院",
+          "prefecture": "千葉県",
+          "location": "",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "四街道徳洲会病院",
+          "prefecture": "千葉県",
+          "location": "",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "鎌ケ谷総合病院",
+          "prefecture": "千葉県",
+          "location": "",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "成田富里徳洲会病院",
+          "prefecture": "千葉県",
+          "location": "",
+          "host": "",
+          "route_url": ""
+        }
+      ],
+      "authorized_for_fetch": false,
+      "verified_vacancy": false,
+      "recruitment_source_url": "https://dr.tokushukai.or.jp/jobs/fulltime/",
+      "source_observation": "web_page_text",
+      "membership_scope": "review_only"
+    },
+    {
+      "organization_id": "tmg",
+      "label": "戸田中央メディカルケアグループ",
+      "portal_url": "https://www.tmg.or.jp/jobs/doctor/recruit/",
+      "membership_source_url": "https://www.tmg.or.jp/jobs/doctor/recruit/",
+      "route_kind": "named_doctor_list",
+      "reviewed_at": "2026-12-11",
+      "notes": "医師募集表に施設名が掲載。募集なしの行も採用関連ページとして残す。",
+      "members": [
+        {
+          "name": "戸田中央総合病院",
+          "prefecture": "埼玉県",
+          "location": "戸田市",
+          "host": "chuobyoin.or.jp",
+          "route_url": ""
+        },
+        {
+          "name": "新座志木中央総合病院",
+          "prefecture": "埼玉県",
+          "location": "新座市",
+          "host": "niizashiki-hp.jp",
+          "route_url": ""
+        },
+        {
+          "name": "TMGあさか医療センター",
+          "prefecture": "埼玉県",
+          "location": "朝霞市",
+          "host": "asakadai-hp.jp",
+          "route_url": ""
+        },
+        {
+          "name": "西東京中央総合病院",
+          "prefecture": "東京都",
+          "location": "西東京市",
+          "host": "nishitokyo-chuobyoin.jp",
+          "route_url": ""
+        },
+        {
+          "name": "佐々総合病院",
+          "prefecture": "東京都",
+          "location": "西東京市",
+          "host": "sassa-hospital.com",
+          "route_url": ""
+        },
+        {
+          "name": "八王子山王病院",
+          "prefecture": "東京都",
+          "location": "八王子市",
+          "host": "hachioji-sannou.or.jp",
+          "route_url": ""
+        },
+        {
+          "name": "大田池上病院",
+          "prefecture": "東京都",
+          "location": "大田区",
+          "host": "matsuihsp.or.jp",
+          "route_url": ""
+        },
+        {
+          "name": "一橋病院",
+          "prefecture": "東京都",
+          "location": "小平市",
+          "host": "hitotsubashi-hp.or.jp",
+          "route_url": ""
+        },
+        {
+          "name": "田園調布中央病院",
+          "prefecture": "東京都",
+          "location": "大田区",
+          "host": "denenchofu-hp.jp",
+          "route_url": ""
+        },
+        {
+          "name": "奥沢病院",
+          "prefecture": "東京都",
+          "location": "世田谷区",
+          "host": "okusawahp.jp",
+          "route_url": ""
+        },
+        {
+          "name": "戸塚共立第1病院",
+          "prefecture": "神奈川県",
+          "location": "横浜市",
+          "host": "tk1-hospital.com",
+          "route_url": ""
+        },
+        {
+          "name": "戸塚共立第2病院",
+          "prefecture": "神奈川県",
+          "location": "横浜市",
+          "host": "tk2-hospital.com",
+          "route_url": ""
+        },
+        {
+          "name": "牧野記念病院",
+          "prefecture": "神奈川県",
+          "location": "横浜市",
+          "host": "makino-hp.jp",
+          "route_url": ""
+        },
+        {
+          "name": "北総白井病院",
+          "prefecture": "千葉県",
+          "location": "白井市",
+          "host": "r34.sakura.ne.jp",
+          "route_url": ""
+        },
+        {
+          "name": "東所沢病院",
+          "prefecture": "埼玉県",
+          "location": "所沢市",
+          "host": "h-tokoro.jp",
+          "route_url": ""
+        },
+        {
+          "name": "新座病院",
+          "prefecture": "埼玉県",
+          "location": "新座市",
+          "host": "niizahsp.jp",
+          "route_url": ""
+        },
+        {
+          "name": "TMG宗岡中央病院",
+          "prefecture": "埼玉県",
+          "location": "志木市",
+          "host": "muneoka-hp.jp",
+          "route_url": ""
+        },
+        {
+          "name": "よこすか浦賀病院",
+          "prefecture": "神奈川県",
+          "location": "横須賀市",
+          "host": "uraga-hp.com",
+          "route_url": ""
+        },
+        {
+          "name": "戸塚共立いずみ野病院",
+          "prefecture": "神奈川県",
+          "location": "横浜市",
+          "host": "tkr-hospital.com",
+          "route_url": ""
+        },
+        {
+          "name": "茂原中央病院",
+          "prefecture": "千葉県",
+          "location": "茂原市",
+          "host": "mobarachuobyoin.jp",
+          "route_url": ""
+        },
+        {
+          "name": "戸田中央リハビリテーション病院",
+          "prefecture": "埼玉県",
+          "location": "戸田市",
+          "host": "toda-reha.jp",
+          "route_url": ""
+        },
+        {
+          "name": "小平中央リハビリテーション病院",
+          "prefecture": "東京都",
+          "location": "小平市",
+          "host": "kodaira-reha.jp",
+          "route_url": ""
+        },
+        {
+          "name": "牧野リハビリテーション病院",
+          "prefecture": "神奈川県",
+          "location": "横浜市",
+          "host": "makino-reha.jp",
+          "route_url": ""
+        },
+        {
+          "name": "狭山神経内科病院",
+          "prefecture": "埼玉県",
+          "location": "狭山市",
+          "host": "sayama-neuro.jp",
+          "route_url": ""
+        },
+        {
+          "name": "戸田中央産院",
+          "prefecture": "埼玉県",
+          "location": "戸田市",
+          "host": "todasanin.jp",
+          "route_url": ""
+        },
+        {
+          "name": "世田谷神経内科病院",
+          "prefecture": "東京都",
+          "location": "世田谷区",
+          "host": "setagaya-neuro.jp",
+          "route_url": ""
+        },
+        {
+          "name": "ハートフル川崎病院",
+          "prefecture": "神奈川県",
+          "location": "川崎市",
+          "host": "hkh.or.jp",
+          "route_url": ""
+        },
+        {
+          "name": "戸田中央総合健康管理センター",
+          "prefecture": "埼玉県",
+          "location": "戸田市",
+          "host": "toda-kenshin.jp",
+          "route_url": ""
+        },
+        {
+          "name": "TMGサテライトクリニック朝霞台",
+          "prefecture": "埼玉県",
+          "location": "朝霞市",
+          "host": "tmgsatellitecl-asakadai.jp",
+          "route_url": ""
+        },
+        {
+          "name": "戸田中央トータルケアクリニック",
+          "prefecture": "埼玉県",
+          "location": "戸田市",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "戸田中央病理診断科クリニック",
+          "prefecture": "埼玉県",
+          "location": "戸田市",
+          "host": "pathol-ins.tmg.or.jp",
+          "route_url": ""
+        },
+        {
+          "name": "碑文谷腎透析クリニック",
+          "prefecture": "東京都",
+          "location": "目黒区",
+          "host": "jiseikai-hdcl.jp",
+          "route_url": ""
+        },
+        {
+          "name": "佐々在宅クリニック",
+          "prefecture": "東京都",
+          "location": "西東京市",
+          "host": "ofa-nishitokyo.com",
+          "route_url": ""
+        },
+        {
+          "name": "佐々整形外科・透析クリニック",
+          "prefecture": "東京都",
+          "location": "西東京市",
+          "host": "ofa-nishitokyo.com",
+          "route_url": ""
+        },
+        {
+          "name": "戸塚共立レディースクリニック",
+          "prefecture": "神奈川県",
+          "location": "横浜市",
+          "host": "ofa-yokohama.com",
+          "route_url": ""
+        },
+        {
+          "name": "戸塚共立あさひクリニック",
+          "prefecture": "神奈川県",
+          "location": "横浜市",
+          "host": "tk1-asahi.com",
+          "route_url": ""
+        },
+        {
+          "name": "戸塚共立メディカルサテライト",
+          "prefecture": "神奈川県",
+          "location": "横浜市",
+          "host": "medical-satellite.com",
+          "route_url": ""
+        }
+      ],
+      "authorized_for_fetch": false,
+      "verified_vacancy": false,
+      "recruitment_source_url": "https://www.tmg.or.jp/jobs/doctor/recruit/",
+      "source_observation": "web_page_text",
+      "membership_scope": "review_only"
+    },
+    {
+      "organization_id": "mcp_saitama",
+      "label": "医療生協さいたま",
+      "portal_url": "https://www.mcp-saitama.or.jp/recruit/doctor/graduate.php",
+      "membership_source_url": "https://www.mcp-saitama.or.jp/office_search/list.php",
+      "route_kind": "group_membership",
+      "reviewed_at": "2026-12-11",
+      "notes": "法人全事業所一覧と既卒医師募集入口。施設の個別募集を推定しない。",
+      "members": [
+        {
+          "name": "埼玉協同病院",
+          "prefecture": "埼玉県",
+          "location": "川口市木曽呂",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "埼玉西協同病院",
+          "prefecture": "埼玉県",
+          "location": "所沢市中富",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "秩父生協病院",
+          "prefecture": "埼玉県",
+          "location": "秩父市阿保町",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "熊谷生協病院",
+          "prefecture": "埼玉県",
+          "location": "熊谷市上之",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "ふれあい生協病院",
+          "prefecture": "埼玉県",
+          "location": "川口市木曽呂",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "さいわい診療所",
+          "prefecture": "埼玉県",
+          "location": "川口市西青木",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "川口診療所",
+          "prefecture": "埼玉県",
+          "location": "川口市仲町",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "浦和民主診療所",
+          "prefecture": "埼玉県",
+          "location": "さいたま市浦和区北浦和",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "おおみや診療所",
+          "prefecture": "埼玉県",
+          "location": "さいたま市西区指扇",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "かすかべ生協診療所",
+          "prefecture": "埼玉県",
+          "location": "春日部市谷原",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "大井協同診療所",
+          "prefecture": "埼玉県",
+          "location": "ふじみ野市ふじみ野",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "所沢診療所",
+          "prefecture": "埼玉県",
+          "location": "所沢市宮本町",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "行田協立診療所",
+          "prefecture": "埼玉県",
+          "location": "行田市本丸",
+          "host": "",
+          "route_url": ""
+        }
+      ],
+      "authorized_for_fetch": false,
+      "verified_vacancy": false,
+      "recruitment_source_url": "https://www.mcp-saitama.or.jp/recruit/doctor/graduate.php",
+      "source_observation": "web_page_text",
+      "membership_scope": "review_only"
+    },
+    {
+      "organization_id": "wakasa",
+      "label": "わかさクリニックグループ",
+      "portal_url": "https://recruit.wakasaclinic.com/doctor/",
+      "membership_source_url": "https://wakasaclinic.com/news/%E3%80%90%E5%B8%B8%E3%81%AB%E5%8C%BB%E5%B8%AB%E3%82%92%E5%8B%9F%E9%9B%86%E3%81%97%E3%81%A6%E3%81%84%E3%81%BE%E3%81%99%EF%BC%81%E3%80%91-%E3%81%82%E3%81%AA%E3%81%9F%E3%81%AE%E5%8A%9B%E3%82%92%E5%BF%85/",
+      "route_kind": "group_all_clinics_wording",
+      "reviewed_at": "2026-12-11",
+      "notes": "2024-09-20の公式告知に法人各院の医師採用を記載し、公式拠点リンクを掲載。現在の募集は未確認。",
+      "members": [
+        {
+          "name": "わかさクリニック所沢",
+          "prefecture": "埼玉県",
+          "location": "所沢市",
+          "host": "wakasaclinic-tokorozawa.com",
+          "route_url": ""
+        },
+        {
+          "name": "わかさクリニック石神井公園",
+          "prefecture": "東京都",
+          "location": "練馬区",
+          "host": "wakasaclinic-shakujii-koen.com",
+          "route_url": ""
+        },
+        {
+          "name": "わかさクリニック三鷹",
+          "prefecture": "東京都",
+          "location": "",
+          "host": "wakasaclinic-mitaka.com",
+          "route_url": ""
+        },
+        {
+          "name": "わかさクリニックひばりが丘",
+          "prefecture": "東京都",
+          "location": "",
+          "host": "wakasaclinic-hibarigaoka.com",
+          "route_url": ""
+        },
+        {
+          "name": "わかさクリニック調布",
+          "prefecture": "東京都",
+          "location": "調布市",
+          "host": "wakasaclinic-chofu.com",
+          "route_url": ""
+        },
+        {
+          "name": "わかさクリニック府中",
+          "prefecture": "東京都",
+          "location": "府中市",
+          "host": "wakasaclinic-fuchu.com",
+          "route_url": ""
+        },
+        {
+          "name": "わかさクリニック三軒茶屋",
+          "prefecture": "東京都",
+          "location": "世田谷区",
+          "host": "wakasaclinic-sangen-jaya.com",
+          "route_url": ""
+        },
+        {
+          "name": "わかさクリニック津田沼",
+          "prefecture": "千葉県",
+          "location": "習志野市",
+          "host": "wakasaclinic-tsudanuma.com",
+          "route_url": ""
+        },
+        {
+          "name": "わかさクリニック西日暮里",
+          "prefecture": "東京都",
+          "location": "荒川区",
+          "host": "wakasaclinic-nishinippori.com",
+          "route_url": ""
+        }
+      ],
+      "authorized_for_fetch": false,
+      "verified_vacancy": false,
+      "recruitment_source_url": "https://wakasaclinic.com/news/%E3%80%90%E5%B8%B8%E3%81%AB%E5%8C%BB%E5%B8%AB%E3%82%92%E5%8B%9F%E9%9B%86%E3%81%97%E3%81%A6%E3%81%84%E3%81%BE%E3%81%99%EF%BC%81%E3%80%91-%E3%81%82%E3%81%AA%E3%81%9F%E3%81%AE%E5%8A%9B%E3%82%92%E5%BF%85/",
+      "source_observation": "web_page_text",
+      "membership_scope": "review_only"
+    },
+    {
+      "organization_id": "shojin",
+      "label": "翔和仁誠会",
+      "portal_url": "https://sho-jin.or.jp/s/saiyou/doctor",
+      "membership_source_url": "https://sho-jin.or.jp/s/saiyou/about-us",
+      "route_kind": "group_all_clinics_wording",
+      "reviewed_at": "2026-12-11",
+      "notes": "医師採用本文は勤務地をグループ各クリニックとする。個別配属は未確定。",
+      "members": [
+        {
+          "name": "たかまつ耳鼻咽喉科クリニック",
+          "prefecture": "東京都",
+          "location": "多摩市永山",
+          "host": "takamatsu.sho-jin.or.jp",
+          "route_url": ""
+        },
+        {
+          "name": "国領駅前耳鼻科",
+          "prefecture": "東京都",
+          "location": "調布市国領町",
+          "host": "kokuryo.sho-jin.or.jp",
+          "route_url": ""
+        },
+        {
+          "name": "国領駅前クリニック",
+          "prefecture": "東京都",
+          "location": "調布市国領町",
+          "host": "kokuryo-clinic.sho-jin.or.jp",
+          "route_url": ""
+        },
+        {
+          "name": "耳鼻咽喉科多摩センタークリニック",
+          "prefecture": "東京都",
+          "location": "多摩市落合",
+          "host": "tamacenter.sho-jin.or.jp",
+          "route_url": ""
+        },
+        {
+          "name": "あおぞら耳鼻咽喉科",
+          "prefecture": "東京都",
+          "location": "府中市宮町",
+          "host": "aozora.sho-jin.or.jp",
+          "route_url": ""
+        },
+        {
+          "name": "あすなろクリニック",
+          "prefecture": "東京都",
+          "location": "府中市宮町",
+          "host": "asunaro.sho-jin.or.jp",
+          "route_url": ""
+        },
+        {
+          "name": "調布駅前クリニック耳鼻咽喉科",
+          "prefecture": "東京都",
+          "location": "調布市布田",
+          "host": "chofu.sho-jin.or.jp",
+          "route_url": ""
+        },
+        {
+          "name": "豊洲ベイシティクリニック耳鼻咽喉科",
+          "prefecture": "東京都",
+          "location": "江東区豊洲",
+          "host": "toyosu.sho-jin.or.jp",
+          "route_url": ""
+        },
+        {
+          "name": "おしあげ耳鼻咽喉科",
+          "prefecture": "東京都",
+          "location": "墨田区横川",
+          "host": "oshiage-ent.com",
+          "route_url": ""
+        },
+        {
+          "name": "立川南口耳鼻咽喉科",
+          "prefecture": "東京都",
+          "location": "立川市柴崎町",
+          "host": "tachikawa.sho-jin.or.jp",
+          "route_url": ""
+        },
+        {
+          "name": "東京みみ・はな・のどサージクリニック",
+          "prefecture": "東京都",
+          "location": "多摩市関戸",
+          "host": "tokyo-ent-surgi.com",
+          "route_url": ""
+        },
+        {
+          "name": "小金井わかば耳鼻咽喉科",
+          "prefecture": "東京都",
+          "location": "小金井市本町",
+          "host": "koganei-wakaba.com",
+          "route_url": ""
+        }
+      ],
+      "authorized_for_fetch": false,
+      "verified_vacancy": false,
+      "recruitment_source_url": "https://sho-jin.or.jp/s/saiyou/doctor",
+      "source_observation": "web_page_text",
+      "membership_scope": "review_only"
+    },
+    {
+      "organization_id": "fureai",
+      "label": "ふれあいグループ",
+      "portal_url": "https://www.fureai-g.or.jp/jinzai/",
+      "membership_source_url": "https://www.fureai-g.or.jp/jinzai/",
+      "route_kind": "named_doctor_list",
+      "reviewed_at": "2026-12-11",
+      "notes": "公式医師募集一覧の病院名。",
+      "members": [
+        {
+          "name": "湘南東部総合病院",
+          "prefecture": "神奈川県",
+          "location": "",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "茅ヶ崎中央病院",
+          "prefecture": "神奈川県",
+          "location": "茅ヶ崎市",
+          "host": "fg-cchp.jp",
+          "route_url": "https://www.fureai-g.or.jp/jinzai/shisetsu/chu.html"
+        },
+        {
+          "name": "茅ヶ崎新北陵病院",
+          "prefecture": "神奈川県",
+          "location": "",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "湘南さくら病院",
+          "prefecture": "神奈川県",
+          "location": "",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "ふれあい平塚ホスピタル",
+          "prefecture": "神奈川県",
+          "location": "",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "ふれあい東戸塚ホスピタル",
+          "prefecture": "神奈川県",
+          "location": "",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "ふれあい鶴見ホスピタル",
+          "prefecture": "神奈川県",
+          "location": "",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "ふれあい町田ホスピタル",
+          "prefecture": "東京都",
+          "location": "",
+          "host": "",
+          "route_url": ""
+        }
+      ],
+      "authorized_for_fetch": false,
+      "verified_vacancy": false,
+      "recruitment_source_url": "https://www.fureai-g.or.jp/jinzai/",
+      "source_observation": "web_page_text",
+      "membership_scope": "review_only"
+    },
+    {
+      "organization_id": "shoyukai",
+      "label": "医療法人社団翔友会",
+      "portal_url": "https://recruit-shoyukai.com/jobs/1",
+      "membership_source_url": "https://recruit-shoyukai.com/jobs/1/recruitments/16",
+      "route_kind": "named_doctor_page",
+      "reviewed_at": "2026-12-11",
+      "notes": "医師要項本文に両ブランドと大宮院の所在地を明記。",
+      "members": [
+        {
+          "name": "品川美容外科大宮院",
+          "prefecture": "埼玉県",
+          "location": "さいたま市大宮区桜木町",
+          "host": "",
+          "route_url": "https://recruit-shoyukai.com/jobs/1/recruitments/16"
+        },
+        {
+          "name": "品川スキンクリニック大宮院",
+          "prefecture": "埼玉県",
+          "location": "さいたま市大宮区桜木町",
+          "host": "",
+          "route_url": "https://recruit-shoyukai.com/jobs/1/recruitments/16"
+        }
+      ],
+      "authorized_for_fetch": false,
+      "verified_vacancy": false,
+      "recruitment_source_url": "https://recruit-shoyukai.com/jobs/1/recruitments/16",
+      "source_observation": "web_page_text",
+      "membership_scope": "review_only"
+    },
+    {
+      "organization_id": "mitsubakai",
+      "label": "満葉会",
+      "portal_url": "https://mitsubakai-recruit.com/doctor/",
+      "membership_source_url": "https://mitsubakai-recruit.com/doctor/",
+      "route_kind": "named_doctor_page",
+      "reviewed_at": "2026-12-11",
+      "notes": "医師募集要項の勤務地欄。各院を区別する。",
+      "members": [
+        {
+          "name": "くぼのやウィメンズホスピタル",
+          "prefecture": "千葉県",
+          "location": "柏市中央",
+          "host": "kubonoya.or.jp",
+          "route_url": ""
+        },
+        {
+          "name": "くぼのやIVFクリニック",
+          "prefecture": "千葉県",
+          "location": "柏市柏",
+          "host": "kubonoyaivf.jp",
+          "route_url": ""
+        }
+      ],
+      "authorized_for_fetch": false,
+      "verified_vacancy": false,
+      "recruitment_source_url": "https://mitsubakai-recruit.com/doctor/",
+      "source_observation": "web_page_text",
+      "membership_scope": "review_only"
+    },
+    {
+      "organization_id": "jikokai",
+      "label": "医療法人慈公会",
+      "portal_url": "https://hrmos.co/pages/jikokai/jobs",
+      "membership_source_url": "https://hrmos.co/pages/jikokai/jobs/2197907755253809162",
+      "route_kind": "named_doctor_page",
+      "reviewed_at": "2026-12-11",
+      "notes": "法人の自社採用管理サイト。対象病院の医師職を明示。",
+      "members": [
+        {
+          "name": "LeMonみんなの病院",
+          "prefecture": "埼玉県",
+          "location": "戸田市笹目南町",
+          "host": "",
+          "route_url": "https://hrmos.co/pages/jikokai/jobs/2197907755253809162"
+        }
+      ],
+      "authorized_for_fetch": false,
+      "verified_vacancy": false,
+      "recruitment_source_url": "https://hrmos.co/pages/jikokai/jobs/2197907755253809162",
+      "source_observation": "web_page_text",
+      "membership_scope": "review_only"
+    },
+    {
+      "organization_id": "iuhw",
+      "label": "国際医療福祉大学",
+      "portal_url": "https://www.iuhw.ac.jp/employ/doctor/index.html",
+      "membership_source_url": "https://www.iuhw.ac.jp/employ/doctor/index.html",
+      "route_kind": "named_doctor_list",
+      "reviewed_at": "2026-12-11",
+      "notes": "大学医師公募一覧の勤務地名。市川メディカルセンターと市川総合病院は混同しない。",
+      "members": [
+        {
+          "name": "国際医療福祉大学成田病院",
+          "prefecture": "千葉県",
+          "location": "成田市",
+          "host": "naritahospital.iuhw.ac.jp",
+          "route_url": ""
+        },
+        {
+          "name": "国際医療福祉大学三田病院",
+          "prefecture": "東京都",
+          "location": "港区",
+          "host": "mita.iuhw.ac.jp",
+          "route_url": ""
+        }
+      ],
+      "authorized_for_fetch": false,
+      "verified_vacancy": false,
+      "recruitment_source_url": "https://www.iuhw.ac.jp/employ/doctor/index.html",
+      "source_observation": "web_page_text",
+      "membership_scope": "review_only"
+    },
+    {
+      "organization_id": "nho_chibaeast",
+      "label": "国立病院機構千葉東病院",
+      "portal_url": "https://chiba-east.hosp.go.jp/news/cnt1_bosyuu_isi.html",
+      "membership_source_url": "https://chiba-east.hosp.go.jp/news/cnt1_bosyuu_isi.html",
+      "route_kind": "named_doctor_page",
+      "reviewed_at": "2026-12-11",
+      "notes": "現公式サイトの一般医師募集。マスターの旧URLを変更しない。",
+      "members": [
+        {
+          "name": "千葉東病院",
+          "prefecture": "千葉県",
+          "location": "千葉市中央区仁戸名町",
+          "host": "",
+          "route_url": ""
+        }
+      ],
+      "authorized_for_fetch": false,
+      "verified_vacancy": false,
+      "replacement_master_url": "https://chiba-east.hosp.go.jp/",
+      "replacement_source_url": "https://chiba-east.hosp.go.jp/news/cnt1_recruit_index.html",
+      "recruitment_source_url": "https://chiba-east.hosp.go.jp/news/cnt1_bosyuu_isi.html",
+      "source_observation": "web_page_text",
+      "membership_scope": "review_only"
+    },
+    {
+      "organization_id": "ncc_central",
+      "label": "国立がん研究センター中央病院",
+      "portal_url": "https://www.ncc.go.jp/jp/recruit/tsukiji_index.html",
+      "membership_source_url": "https://www.ncc.go.jp/jp/recruit/tsukiji_index.html",
+      "route_kind": "named_doctor_list",
+      "reviewed_at": "2026-12-11",
+      "notes": "築地キャンパスの医師欄に中央病院勤務が明記。",
+      "members": [
+        {
+          "name": "国立がん研究センター中央病院",
+          "prefecture": "東京都",
+          "location": "中央区築地",
+          "host": "ncc.go.jp",
+          "route_url": ""
+        }
+      ],
+      "authorized_for_fetch": false,
+      "verified_vacancy": false,
+      "replacement_master_url": "https://www.ncc.go.jp/jp/ncch/index.html",
+      "replacement_source_url": "https://www.ncc.go.jp/jp/ncch/index.html",
+      "recruitment_source_url": "https://www.ncc.go.jp/jp/recruit/tsukiji_index.html",
+      "source_observation": "web_page_text",
+      "membership_scope": "review_only"
+    },
+    {
+      "organization_id": "toyosu_ladies",
+      "label": "豊洲レディースクリニック",
+      "portal_url": "https://www.toyosu-ladies.com/rec.html",
+      "membership_source_url": "https://www.toyosu-ladies.com/rec.html",
+      "route_kind": "named_doctor_page",
+      "reviewed_at": "2026-12-11",
+      "notes": "スタッフ募集の医師区画を確認。募集継続は判定しない。",
+      "members": [
+        {
+          "name": "豊洲レディースクリニック",
+          "prefecture": "東京都",
+          "location": "江東区豊洲",
+          "host": "",
+          "route_url": ""
+        }
+      ],
+      "authorized_for_fetch": false,
+      "verified_vacancy": false,
+      "replacement_master_url": "https://www.toyosu-ladies.com/",
+      "replacement_source_url": "https://www.toyosu-ladies.com/rec.html",
+      "recruitment_source_url": "https://www.toyosu-ladies.com/rec.html",
+      "source_observation": "web_page_text",
+      "membership_scope": "review_only"
+    },
+    {
+      "organization_id": "ichikawa_successor",
+      "label": "市川総合病院・承継先",
+      "portal_url": "https://ichikawa-masui.net/recruit/",
+      "membership_source_url": "https://www.city.ichikawa.lg.jp/medical/medical-48760.html",
+      "route_kind": "successor_doctor_page",
+      "reviewed_at": "2026-12-11",
+      "notes": "2026-04-01更新の市川市施設情報と麻酔科公式ページの住所・代表電話一致。大学公式の承継告知は検索インデックス確認。旧施設ID維持、承継先への帰属は要確認。",
+      "members": [
+        {
+          "name": "東京歯科大学市川総合病院",
+          "prefecture": "千葉県",
+          "location": "市川市菅野",
+          "host": "",
+          "route_url": ""
+        },
+        {
+          "name": "国際医療福祉大学市川総合病院",
+          "prefecture": "千葉県",
+          "location": "市川市菅野",
+          "host": "",
+          "route_url": ""
+        }
+      ],
+      "authorized_for_fetch": false,
+      "verified_vacancy": false,
+      "replacement_master_url": "https://igh.iuhw.ac.jp/",
+      "replacement_source_url": "https://www.city.ichikawa.lg.jp/medical/medical-48760.html",
+      "successor_notice_url": "https://www.iuhw.ac.jp/igh-recruit/index.html",
+      "successor_notice_observation": "official_search_index_only",
+      "recruitment_source_url": "https://ichikawa-masui.net/recruit/",
+      "source_observation": "web_page_text",
+      "membership_scope": "review_only"
+    }
+  ]
+}
