@@ -1,0 +1,104 @@
+name: Mediscope v4.1 integrated 200 facility discovery
+on:
+  pull_request:
+    paths:
+      - '*v41.py'
+      - 'validation/v41_batch_cohort.json'
+      - '.github/workflows/v41-integrated.yml'
+  workflow_dispatch:
+    inputs:
+      free_confirmed:
+        type: boolean
+        default: false
+        description: Confirm at least 65 minutes free allowance, adequate artifact storage and paid overage disabled
+      resume_run_id:
+        type: string
+        default: ''
+        description: Optional successful same-commit V4.1 run ID; only unattempted budget stops are resumed
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && 'discovery-pilot' || format('v41-ci-{0}', github.ref) }}
+  cancel-in-progress: false
+jobs:
+  integrated:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || 65 }}
+    env:
+      PYTHONPATH: .:engine_v25
+    steps:
+      - name: Require free allowance, storage and main branch
+        if: github.event_name == 'workflow_dispatch' && (!inputs.free_confirmed || github.ref != 'refs/heads/main')
+        run: exit 1
+      - uses: actions/checkout@v4
+      - name: Integrated offline regression
+        run: |
+          python3 -m py_compile integrated_capture_v41.py batch_discovery_v41.py
+          python3 -m unittest -v test_integrated_v41 test_discovery_v40 test_triage_v393 test_discovery_review_v39 test_identity_recovery_v391 test_transport_recovery_v392 test_inventory_v38 test_inventory_transport_v38 test_inventory_v382 test_inventory_v383 test_pdf_review_v34
+      - uses: actions/download-artifact@v4
+        with:
+          name: v40-blind-discovery-prediction
+          run-id: '48700936819'
+          github-token: ${{ github.token }}
+          path: v40_input
+      - name: Replay frozen 40-facility evidence with no site access
+        run: |
+          echo 'be98e97a7021c3bb6845eb131fe750021e2097877d3669b6bcab9bb33e5a3d59  v40_input/v40_capture/observations.jsonl' | sha256sum -c -
+          python3 batch_discovery_v41.py --prior v40_input/v40_capture/observations.jsonl --out v41_replay --prepare-only
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v41-offline-replay
+          path: v41_replay/
+          retention-days: 14
+      - name: Verify resume provenance
+        if: github.event_name == 'workflow_dispatch' && inputs.resume_run_id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESUME: ${{ inputs.resume_run_id }}
+        run: |
+          [[ "$RESUME" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RESUME" > previous_run.json
+          python3 - <<'PY'
+          import json,os
+          r=json.load(open('previous_run.json'))
+          assert r['conclusion']=='success' and r['event']=='workflow_dispatch' and r['head_branch']=='main'
+          assert r['head_sha']==os.environ['GITHUB_SHA'] and r['path'].split('@')[0]=='.github/workflows/v41-integrated.yml'
+          PY
+      - uses: actions/download-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.resume_run_id != ''
+        with:
+          name: v41-private-checkpoint
+          run-id: ${{ inputs.resume_run_id }}
+          github-token: ${{ github.token }}
+          path: v41_checkpoint
+      - name: Install bounded PDF parser
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends poppler-utils poppler-data
+      - name: Unified batch (40 development plus 160 fresh, 8 workers, 50 minute budget)
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        env:
+          V41_FREE_CONFIRMED: 'yes'
+          RESUME: ${{ inputs.resume_run_id }}
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          args=()
+          if [[ -n "$RESUME" ]]; then args+=(--resume); fi
+          python3 batch_discovery_v41.py --prior v40_input/v40_capture/observations.jsonl --out v41_report --state v41_checkpoint "${args[@]}"
+      - uses: actions/upload-artifact@v4
+        if: success() && github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        with:
+          name: v41-private-checkpoint
+          path: v41_checkpoint/
+          retention-days: 7
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: success() && github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        with:
+          name: v41-discovery-report
+          path: v41_report/
+          retention-days: 14
+          if-no-files-found: error
