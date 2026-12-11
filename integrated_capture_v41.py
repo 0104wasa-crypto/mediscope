@@ -33,6 +33,9 @@ def scope(root,u,kind='html',label=''):
     if ACTION.search(unquote(p.path)) or ACTION_LABEL.search(dr.norm(label)):return False
     # The existing V3.8 path and file rules, allowing only an actually
     # observed HTTP->HTTPS or www alias destination in the same normalized host.
+    if kind!='sitemap' and '.' in r.path.rstrip('/').rsplit('/',1)[-1]:
+        prefix=r.path.rsplit('/',1)[0]
+        if prefix and not (p.path==prefix or p.path.startswith(prefix+'/')):return False
     synthetic=urlunsplit((r.scheme,r.netloc,p.path,'',''))
     return classify(root,synthetic,label,kind)=='pending'
 def kind_of(u,kind='html'):
@@ -133,6 +136,7 @@ def capture(f,t,rawdir,*,document_limit=14):
     pages=[];pdfs=[];queue={};seen=set();issues=[];snapshots=[];raw_bytes=0
     identity='unresolved';stop='';sitemap_count=0
     rawdir=Path(rawdir)/hashlib.sha256(fid.encode()).hexdigest()[:24]
+    edge_total=0
     def save(u,at,ct,b):
         nonlocal raw_bytes
         sha=hashlib.sha256(b).hexdigest();data=gzip.compress(b,mtime=0)
@@ -151,7 +155,7 @@ def capture(f,t,rawdir,*,document_limit=14):
         item=(sc,u,kind,label,source)
         if u not in queue or sc>queue[u][0]:queue[u]=item
     def record_html(u,at,ct,b,text,p,stage):
-        nonlocal identity
+        nonlocal identity,edge_total
         t.terms_check(u,p);save(u,at,ct,b)
         e=identity_evidence(f,p.all_text)
         if stage in ('root','identity'):
@@ -162,7 +166,9 @@ def capture(f,t,rawdir,*,document_limit=14):
             if parser.base_seen and not re.match(r'^https?://',h,re.I):continue
             v=canonical(u,h);kind=kind_of(v,k)
             if not public_lead(v):continue
-            edges.append(dict(url=v,from_url=u,link_label=l,kind=kind))
+            if edge_total>=URL_LIMIT:
+                issues.append(dict(url=u,reason='facility_edge_limit'));break
+            edges.append(dict(url=v,from_url=u,link_label=l,kind=kind));edge_total+=1
             enqueue(v,l,u,kind)
         # Retain structured JobPosting title as a review cue only; raw literal
         # JSON is archived, but no inferred employment or vacancy promotion.
@@ -215,7 +221,9 @@ def capture(f,t,rawdir,*,document_limit=14):
                         for h,l,typ in p:
                             v2=canonical(x,h);k2=kind_of(v2,typ)
                             if not public_lead(v2) or not scope(root,v2,k2,l):continue
-                            es.append(dict(url=v2,from_url=x,link_label=l,kind=k2))
+                            if edge_total>=URL_LIMIT:
+                                issues.append(dict(url=x,reason='facility_edge_limit'));break
+                            es.append(dict(url=v2,from_url=x,link_label=l,kind=k2));edge_total+=1
                             enqueue(v2,l,x,k2)
                             if len(es)>=URL_LIMIT:break
                         pages.append(dict(url=x,checked_at=at,units=[],observed_links=es,source_kind='sitemap',stage='inventory'))
