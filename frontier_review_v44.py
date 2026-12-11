@@ -16,25 +16,30 @@ from role_review_v43 import Archive,load_records,read,write,require,digest
 
 DETAIL=re.compile(r'募集要項|求人要項|採用要項|募集条件|求人条件|採用条件|勤務条件|医師求人|医師募集|募集詳細')
 SPECIALTY_PATH=re.compile(r'(?:^|[/_-])(?:nephrology|cardiology|gastroenterology|internalmedicine|internal[-_]medicine|surgery|dermatology|pediatrics|anesthesiology|radiology|ophthalmology|urology|psychiatry|neurology|orthopedics|obstetrics|gynecology|dialysis|doctor[0-9]+)(?:[/_.-]|$)',re.I)
+OTHER_LINK=re.compile(r'看護職員|介護(?:支援|職|のお仕事)|ケアマネ|ケアプラン|医療マネジメント職|臨床工学|病院事務|調理師|診療情報管理|医療情報システム|看護職|medical[-_]engineering|nurs(?:e|ing)|care[-_]staff|care[-_]manager|officework|(?:^|/)recruit/(?:office|me|msw|zimu)(?:/|$)|受験申込書|ハラスメント|個人情報保護|privacy[-_]policy|accessibility[-_]policy|通所リハビリ',re.I)
 FORM=re.compile(r'(?:^|[/_-])(?:mailform|mail[-_]form|application[-_]form|entry[-_]form|contact[-_]form)(?:[/_.-]|$)',re.I)
 STOP=re.compile(r'prior_policy|denied|blocked|robots|restriction|terms|HTTP\s*(?:401|403|429)|https_downgrade',re.I)
 FOLLOW_REASONS={'bounded_frontier_remaining','request_or_time_budget','raw_storage_budget','bounded_scope_observed'}
 
 def eligible(u,label):
-    return bool(public_lead(u) and not dr.third_party(u) and dr.eligible(u) and not dr.ACTION.search(dr.norm(label)) and not FORM.search(dr.location(u)) and not re.search(r'履歴書|応募用紙|応募申込書|健康診断書|誓約書|申請書',label))
+    return bool(public_lead(u) and not dr.third_party(u) and dr.eligible(u) and not dr.ACTION.search(dr.norm(label)) and not FORM.search(dr.location(u)) and not OTHER_LINK.search(dr.location(u)+' '+dr.norm(label)) and not re.search(r'履歴書|応募用紙|応募申込書|健康診断書|誓約書|申請書',label))
 
 def contextual(u,label,source,source_doctor):
     if not eligible(u,label) or not source_doctor:return False
     l=dr.norm(label);p=dr.location(u)
     if dr.OTHER.search(l+' '+p) or dr.BACKGROUND.search(p):return False
-    if DETAIL.search(l):return True
+    if DETAIL.search(l) and (dr.physician(l) or dr.physician(p) or SPECIALTY_PATH.search(p)):return True
     return bool(dr.HIRING.search(p) and SPECIALTY_PATH.search(p) and not re.search(r'医師紹介|職員紹介|患者募集',l))
 
 def source_doctor(row):
     if not row or row.get('role_review')=='other_role_body_secondary':return False
     if row.get('role_review')=='explicit_doctor_role_list':return True
     if int(row['priority'])<2:return False
-    return any(int(p['priority'])>=3 and p.get('source_kind') in ('archived_body','inventory_body') and p.get('source_url')==row['review_url'] for p in json.loads(row['proofs']))
+    ps=json.loads(row['proofs'])
+    if any(int(p['priority'])>=3 and p.get('source_kind') in ('archived_body','inventory_body') and p.get('source_url')==row['review_url'] for p in ps):return True
+    # A literal doctor-recruitment anchor into a captured doctor path is
+    # a navigation context, not proof of a current vacancy.
+    return bool(row.get('source_acquisition')=='原文取得済み' and dr.HIRING.search(dr.location(row['review_url'])) and dr.physician(dr.location(row['review_url'])) and any(int(p['priority'])>=2 and dr.physician(dr.norm(p.get('quote',''))) and dr.HIRING.search(dr.norm(p.get('quote',''))) for p in ps))
 
 def snapshot(z,m,r,page):
     ss=[s for s in r['snapshots'] if s['url']==page['url'] and s['checked_at']==page['checked_at']]
@@ -112,6 +117,7 @@ def plan(report,checkpoint,out):
                     # no policy stop, prior failed target, forms or unseen chain.
                     if host in stopped or r['result']['reason'] not in FOLLOW_REASONS or r.get('identity_strength')!='name_contact' or source not in pmap or dr.eval_key(u) in seen|failed or not scope(root,u,kind_of(u),l):continue
                     if u in pmap[source]:continue
+                    if lv<2 and not c and not dr.GENERIC_ENTRY.fullmatch(dr.norm(l)):continue
                     keep(pending,dict(row,proposed_chain=json.dumps(pmap[source]+[u],ensure_ascii=False),route_status='fresh_root_and_edge_revalidation_required'))
     # One shared portal task per exact registry organization/portal, not per facility.
     groups=collections.defaultdict(list)
