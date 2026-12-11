@@ -112,7 +112,7 @@ def registry_routes(fs,registry):
 
 def csv_read(p):
     with Path(p).open(encoding='utf-8-sig',newline='') as f:return list(csv.DictReader(f))
-def export(obs,out,dev_ids,*,registry=None):
+def export(obs,out,dev_ids,*,registry=None,fresh_label='fresh_160'):
     out=Path(out);out.mkdir(exist_ok=False)
     obs=[enrich(o) for o in obs];byobs={o['facility']['facility_id']:o for o in obs}
     urls,fs,issues=dr.build(obs)
@@ -129,7 +129,7 @@ def export(obs,out,dev_ids,*,registry=None):
     for f in fs:
         o=byobs[f['facility_id']];rs=sorted(by[f['facility_id']],key=lambda x:(-x['priority'],x['source_acquisition']!='原文取得済み',x['review_url']))
         p=rs[0]['priority'] if rs else 0
-        f.update(priority=p,classification=dr.LEVELS[p] if p else ('調査不能・要確認' if f['capture_stop_reason'] else '確認範囲内で未発見'),candidate_urls=len(rs),physician_related_urls=sum(r['priority']>=2 for r in rs),recruitment_entry_url=rs[0]['review_url'] if rs else '',review_urls=' | '.join(r['review_url'] for r in rs[:5]),cohort='development_40' if f['facility_id'] in dev_ids else 'fresh_160',identity_strength=o.get('identity_strength','historical_capture'),attempted=bool(o.get('attempted',False)),new_requests=o.get('result',{}).get('requests',0) if 'attempted' in o else 0,remaining_urls=o.get('remaining_urls',0),fresh_observed_documents=len(o.get('snapshots',[])))
+        f.update(priority=p,classification=dr.LEVELS[p] if p else ('調査不能・要確認' if f['capture_stop_reason'] else '確認範囲内で未発見'),candidate_urls=len(rs),physician_related_urls=sum(r['priority']>=2 for r in rs),recruitment_entry_url=rs[0]['review_url'] if rs else '',review_urls=' | '.join(r['review_url'] for r in rs[:5]),cohort='development_40' if f['facility_id'] in dev_ids else fresh_label,identity_strength=o.get('identity_strength','historical_capture'),attempted=bool(o.get('attempted',False)),new_requests=o.get('result',{}).get('requests',0) if 'attempted' in o else 0,remaining_urls=o.get('remaining_urls',0),fresh_observed_documents=len(o.get('snapshots',[])))
     urls.sort(key=lambda r:(-r['priority'],r['facility_id'],r['review_url']))
     dr.write_csv(out/'all_facilities.csv',fs,list(fs[0]))
     fields=list(urls[0]) if urls else ['facility_id','review_url','priority','proofs','verified_vacancy','auto_publish','recruitment_status']
@@ -165,7 +165,7 @@ def export(obs,out,dev_ids,*,registry=None):
         ids={r['facility_id'] for r in rs}
         os=[byobs[fid] for fid in ids]
         return dict(facilities=len(rs),queues=dict(collections.Counter(r['handoff_queue'] for r in rs)),primary_facilities=sum(r['handoff_queue'] in ('doctor_priority','general_review') for r in rs),dispatch_facilities=sum(r['facility_id'] in ids for r in use),primary_urls=sum(r['facility_id'] in ids for r in primary),acquired_primary_urls=sum(r['facility_id'] in ids and r['source_acquisition']=='原文取得済み' for r in primary),observed_html=sum(p.get('source_kind','html')=='html' for o in os for p in o['pages']),observed_pdf=sum(len(o.get('pdf_documents',[])) for o in os),fresh_snapshots=sum(len(o.get('snapshots',[])) for o in os),attempted=sum(bool(o.get('attempted',False)) for o in os),requests=sum(o.get('result',{}).get('requests',0) for o in os if 'attempted' in o),unattempted_budget=sum(o.get('result',{}).get('reason')=='time_budget_unattempted' for o in os),organization_manual_facilities=len({r['facility_id'] for r in org if r['facility_id'] in ids}))
-    s=dict(total=stats(hand),development_40=stats([r for r in hand if r['facility_id'] in dev_ids]),fresh_160=stats([r for r in hand if r['facility_id'] not in dev_ids]),organization_groups=len(group_rows),external_review_urls=len(external),published=False,ai_calls=0,independent_accuracy_verified=False)
+    s=dict(total=stats(hand),development_40=stats([r for r in hand if r['facility_id'] in dev_ids]),**{fresh_label:stats([r for r in hand if r['facility_id'] not in dev_ids])},organization_groups=len(group_rows),external_review_urls=len(external),published=False,ai_calls=0,independent_accuracy_verified=False)
     write_json(out/'summary.json',s);print(json.dumps(s,ensure_ascii=False),flush=True);return s
 
 def record_path(state,fid):return state/'records'/(digest(fid.encode())[:24]+'.json')
@@ -177,23 +177,23 @@ def verify_record(r,f,state):
         with gzip.open(p,'rb') as fp:b=fp.read(MAX_BODY+1)
         if len(b)>MAX_BODY or len(b)!=s['bytes'] or digest(b)!=s['sha256']:raise ValueError('raw snapshot hash drift')
 
-def freeze_checkpoint(state,rows):
+def freeze_checkpoint(state,rows,cohort_path=FRESH,prior_sha=PRIOR_SHA):
     files={}
     for p in sorted((state/'records').glob('*.json'))+sorted((state/'raw').rglob('*.gz')):
         files[str(p.relative_to(state))]=digest(p.read_bytes())
-    m=dict(cohort_sha256=digest(FRESH.read_bytes()),prior_sha256=PRIOR_SHA,facility_count=len(rows),files=files)
+    m=dict(cohort_sha256=digest(Path(cohort_path).read_bytes()),prior_sha256=prior_sha,facility_count=len(rows),files=files)
     write_json(state/'manifest.json',m)
-def validate_checkpoint(state,rows):
+def validate_checkpoint(state,rows,cohort_path=FRESH,prior_sha=PRIOR_SHA):
     m=read_json(state/'manifest.json')
-    if m['cohort_sha256']!=digest(FRESH.read_bytes()) or m['prior_sha256']!=PRIOR_SHA or m['facility_count']!=len(rows):raise ValueError('checkpoint provenance drift')
+    if m['cohort_sha256']!=digest(Path(cohort_path).read_bytes()) or m['prior_sha256']!=prior_sha or m['facility_count']!=len(rows):raise ValueError('checkpoint provenance drift')
     actual={}
     for p in sorted((state/'records').glob('*.json'))+sorted((state/'raw').rglob('*.gz')):
         actual[str(p.relative_to(state))]=digest(p.read_bytes())
     if actual!=m['files']:raise ValueError('checkpoint file digest drift')
 
-def batch(rows,prior,state,*,minutes=50,resume=False):
+def batch(rows,prior,state,*,minutes=50,resume=False,cohort_path=FRESH,prior_sha=PRIOR_SHA,capture_fn=capture,extra_denied=()):
     state=Path(state);state.mkdir(exist_ok=resume);(state/'records').mkdir(exist_ok=True);(state/'raw').mkdir(exist_ok=True)
-    if resume:validate_checkpoint(state,rows)
+    if resume:validate_checkpoint(state,rows,cohort_path,prior_sha)
     results={};todo=[]
     for f in rows:
         fid=f['facility_id'];p=record_path(state,fid)
@@ -201,7 +201,7 @@ def batch(rows,prior,state,*,minutes=50,resume=False):
             r=read_json(p);verify_record(r,f,state)
             if r['result']['reason']!='time_budget_unattempted':results[fid]=r;continue
         todo.append(f)
-    api=guarded_api(discover.api);denied=clinic.denied_hosts(api);locks=HostLocks();deadline=time.monotonic()+minutes*60
+    api=guarded_api(discover.api);denied=clinic.denied_hosts(api);denied.update(extra_denied);locks=HostLocks();deadline=time.monotonic()+minutes*60
     discover.UA='MediscopePilot/1.6'
     def task(f):
         fid=f['facility_id'];o=prior.get(fid)
@@ -213,7 +213,7 @@ def batch(rows,prior,state,*,minutes=50,resume=False):
                 rs=api('facilities',{'select':'facility_id,facility_type,name,address,website,website_url_valid,phone,prefecture','facility_id':'eq.'+fid})
                 if len(rs)!=1 or blind_meta(rs[0])!=f or not rs[0]['website_url_valid']:return blank(f,'master_changed_review')
                 t=Transport(api,denied,f['website'],deadline)
-                r=capture(rs[0],t,state/'raw');r['attempted']=True
+                r=capture_fn(rs[0],t,state/'raw');r['attempted']=True
                 verify_record(r,f,state);return r
             except Exception as e:
                 # Never report a parser/transport failure as no recruitment.
@@ -225,7 +225,7 @@ def batch(rows,prior,state,*,minutes=50,resume=False):
             verify_record(r,f,state);write_json(record_path(state,fid),r);results[fid]=r
             print(json.dumps(dict(facility_id=fid,completed=len(results),total=len(rows),reason=r['result']['reason'],requests=r['result']['requests'],snapshots=len(r['snapshots'])),ensure_ascii=False),flush=True)
     if len(results)!=len(rows):raise ValueError('batch incomplete')
-    freeze_checkpoint(state,rows)
+    freeze_checkpoint(state,rows,cohort_path,prior_sha)
     return [merge_observations(prior.get(f['facility_id']),results[f['facility_id']]) for f in rows]
 
 def main():

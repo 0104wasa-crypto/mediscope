@@ -1,0 +1,124 @@
+name: Mediscope v4.5 unified handoff and fresh 200
+on:
+  pull_request:
+    paths:
+      - '*v45.py'
+      - 'integrated_capture_v41.py'
+      - 'batch_discovery_v41.py'
+      - 'role_review_v43.py'
+      - '.github/workflows/v45-unified.yml'
+  workflow_dispatch:
+    inputs:
+      free_confirmed:
+        type: boolean
+        default: false
+        description: Confirm at least 75 free runner minutes, sufficient artifact storage, and paid overage disabled
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && 'discovery-pilot' || format('v45-ci-{0}', github.ref) }}
+  cancel-in-progress: false
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 10 || 75 }}
+    env:
+      PYTHONPATH: .:engine_v25
+    steps:
+      - name: Confirm main and free allowance
+        if: github.event_name == 'workflow_dispatch' && (!inputs.free_confirmed || github.ref != 'refs/heads/main')
+        run: exit 1
+      - uses: actions/checkout@v4
+      - name: Offline regression
+        run: |
+          python3 -m py_compile unified_v45.py integrated_capture_v41.py batch_discovery_v41.py
+          python3 -m unittest -v test_unified_v45 test_frontier_v44 test_portal_inventory_v441 test_role_review_v43 test_organization_review_v42 test_discovery_review_v39 test_triage_v393 test_integrated_v41
+      - uses: actions/download-artifact@v4
+        with:
+          name: v43-role-registry-handoff
+          run-id: '48751083337'
+          github-token: ${{ github.token }}
+          path: v43_input
+      - uses: actions/download-artifact@v4
+        with:
+          name: v44-frontier-plan
+          run-id: '48876457658'
+          github-token: ${{ github.token }}
+          path: v44_plan
+      - uses: actions/download-artifact@v4
+        with:
+          name: v44-followup-report
+          run-id: '48876457658'
+          github-token: ${{ github.token }}
+          path: v44_follow
+      - uses: actions/download-artifact@v4
+        with:
+          name: v441-portal-source-review
+          run-id: '48876457658'
+          github-token: ${{ github.token }}
+          path: v441_portals
+      - name: Merge development evidence without site access
+        run: python3 unified_v45.py merge --report v43_input --plan v44_plan --follow v44_follow --portals v441_portals --out v45_development
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v45-development-handoff
+          path: v45_development/
+          retention-days: 14
+          if-no-files-found: error
+      - name: Freeze independent fresh cohort from master metadata only
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        env:
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python3 unified_v45.py prepare --out v45_blind
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        with:
+          name: v45-independent-input
+          path: v45_blind/
+          retention-days: 14
+      - uses: actions/download-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        with:
+          name: v41-private-checkpoint
+          run-id: '48705413341'
+          github-token: ${{ github.token }}
+          path: v41_checkpoint
+      - name: Install PDF tools
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends poppler-utils poppler-data
+      - name: Fresh autonomous discovery with contextual priority
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        env:
+          V45_FREE_CONFIRMED: 'yes'
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          echo 'fa05042302ecffcc69f609f69741c83368354d440ce30492ae79a46dbdfc3340  v41_checkpoint/manifest.json' | sha256sum -c -
+          python3 unified_v45.py fresh --cohort v45_blind/cohort.json --checkpoint v45_checkpoint --report v45_report --prior-checkpoint v41_checkpoint
+      - uses: actions/upload-artifact@v4
+        if: success() && github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        with:
+          name: v45-private-checkpoint
+          path: v45_checkpoint/
+          retention-days: 7
+      - name: Unified fresh review handoff
+        if: success() && github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        run: |
+          python3 role_review_v43.py --report v45_report --checkpoint v45_checkpoint --out v45_role
+          python3 frontier_review_v44.py --report v45_role --checkpoint v45_checkpoint --out v45_frontier
+          python3 unified_v45.py merge --report v45_role --plan v45_frontier --out v45_holdout
+      - uses: actions/upload-artifact@v4
+        if: success() && github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        with:
+          name: v45-blind-prediction
+          path: |
+            v45_holdout/
+            v45_report/summary.json
+            v45_role/summary.json
+            v45_frontier/summary.json
+          retention-days: 14
+          if-no-files-found: error
