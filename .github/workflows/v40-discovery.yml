@@ -1,0 +1,96 @@
+name: Mediscope v4.0 discovery holdout
+on:
+  pull_request:
+    paths:
+      - '*v393.py'
+      - '*v40.py'
+      - 'validation/v40_holdout_cohort.json'
+      - '.github/workflows/v40-discovery.yml'
+  workflow_dispatch:
+    inputs:
+      free_confirmed:
+        type: boolean
+        default: false
+        description: Confirm at least 45 minutes free allowance and paid overage disabled
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && 'discovery-pilot' || format('v40-ci-{0}', github.ref) }}
+  cancel-in-progress: false
+jobs:
+  discovery-holdout:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || 45 }}
+    env:
+      PYTHONPATH: .:engine_v25
+    steps:
+      - name: Require free allowance and main branch
+        if: github.event_name == 'workflow_dispatch' && (!inputs.free_confirmed || github.ref != 'refs/heads/main')
+        run: exit 1
+      - uses: actions/checkout@v4
+      - name: Offline tests and independent input
+        run: |
+          python3 -m unittest -v test_triage_v393 test_discovery_v40 test_discovery_review_v39 test_identity_recovery_v391 test_transport_recovery_v392
+          python3 pilot_discovery_v40.py --prepare-only
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v40-independent-input
+          path: v40_independent/
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/download-artifact@v4
+        with:
+          name: v392-transport-recovery-report
+          run-id: '48698779924'
+          github-token: ${{ github.token }}
+          path: v392_input
+      - name: Verify prior inputs and reproduce triage
+        run: |
+          sha256sum -c <<'EOF'
+          ec420528eca2d33c545dea4522700ac5230dbcb7a9f0e6a33e9c3665c87f9b41  v392_input/v392_live/all_facilities.csv
+          5c2b04ab67e557660db5d26f8b45991f4c07f02b8fa104e0a9170a7e219b7550  v392_input/v392_live/muse_urls.csv
+          EOF
+          python3 - <<'PY'
+          from zipfile import ZipFile
+          with ZipFile('prior.zip','w') as z:
+              for n in ('v392_live/all_facilities.csv','v392_live/muse_urls.csv'):
+                  z.write('v392_input/'+n,n)
+          PY
+          python3 triage_v393.py --source prior.zip --out v393_replay
+          sha256sum -c <<'EOF'
+          76e7c443c33119261d9bb86f2f99c855e230dee75ede937fadd928400a45f838  v393_replay/muse_candidates.csv
+          e892713086014cececbbc18934e2ad7c2e3b05f5798584b7c53a8845e21f0138  v393_replay/muse_primary_urls.csv
+          032d450c8c5580b96f5787f509e2884ca4db3a29cc8f18df7b207c3ac1de51a3  v393_replay/muse_unresolved.csv
+          EOF
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v393-verified-handoff
+          path: v393_replay/
+          retention-days: 14
+      - name: Install PDF tools and generate existing capture adapter
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends poppler-utils poppler-data
+          /usr/bin/python3 build_capture_v34.py --repo .
+          /usr/bin/python3 build_capture_v35.py
+          /usr/bin/python3 -m py_compile capture_v35.py
+      - name: Capture fresh frozen cohort and export review candidates
+        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        env:
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          V40_FREE_CONFIRMED: 'yes'
+        run: |
+          rm -r v40_independent
+          /usr/bin/python3 pilot_discovery_v40.py
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.free_confirmed
+        with:
+          name: v40-blind-discovery-prediction
+          path: |
+            v40_capture/
+            v40_prediction/
+          retention-days: 14
+          if-no-files-found: error
