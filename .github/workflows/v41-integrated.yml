@@ -32,10 +32,14 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && (!inputs.free_confirmed || github.ref != 'refs/heads/main')
         run: exit 1
       - uses: actions/checkout@v4
+      - name: Install PDF parser and fixture tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends poppler-utils poppler-data python3-reportlab
       - name: Integrated offline regression
         run: |
-          python3 -m py_compile integrated_capture_v41.py batch_discovery_v41.py
-          python3 -m unittest -v test_integrated_v41 test_discovery_v40 test_triage_v393 test_discovery_review_v39 test_identity_recovery_v391 test_transport_recovery_v392 test_inventory_v38 test_inventory_transport_v38 test_inventory_v382 test_inventory_v383 test_pdf_review_v34
+          /usr/bin/python3 -m py_compile integrated_capture_v41.py batch_discovery_v41.py
+          /usr/bin/python3 -m unittest -v test_integrated_v41 test_discovery_v40 test_triage_v393 test_discovery_review_v39 test_identity_recovery_v391 test_transport_recovery_v392 test_inventory_v38 test_inventory_transport_v38 test_inventory_v382 test_inventory_v383 test_pdf_review_v34
       - uses: actions/download-artifact@v4
         with:
           name: v40-blind-discovery-prediction
@@ -72,11 +76,6 @@ jobs:
           run-id: ${{ inputs.resume_run_id }}
           github-token: ${{ github.token }}
           path: v41_checkpoint
-      - name: Install bounded PDF parser
-        if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends poppler-utils poppler-data
       - name: Unified batch (40 development plus 160 fresh, 8 workers, 50 minute budget)
         if: github.event_name == 'workflow_dispatch' && inputs.free_confirmed
         env:
