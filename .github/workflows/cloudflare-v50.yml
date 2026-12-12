@@ -1,0 +1,101 @@
+name: Mediscope V5.0 - Deploy to Cloudflare
+on:
+  workflow_dispatch:
+    inputs:
+      free_confirmed:
+        description: I checked free allowance and approve deploying to existing mediascope Worker
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: mediascope-cloudflare-production
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref_name == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Confirm manual release approval
+        env:
+          APPROVED: ${{ inputs.free_confirmed }}
+        run: test "$APPROVED" = true
+      - name: Fetch only previously tested public shell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh run download 48951497284 --repo "$GITHUB_REPOSITORY" --name Mediscope-V50-ID-login-shell --dir web_public
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("web_public")
+          expected={"index.html","app.js","trial_auth.js","trial_config.js","leaflet.js","leaflet.css","LEAFLET-LICENSE.txt","_headers","robots.txt"}
+          actual={x.relative_to(p).as_posix() for x in p.rglob("*") if x.is_file()}
+          assert actual==expected, "unexpected release files"
+          assert not any(x.is_symlink() for x in p.rglob("*")), "symlink"
+          html=(p/"index.html").read_text()
+          assert '<script id="data" type="application/json">{}</script>' in html
+          assert '<body class="locked">' in html and 'id="loginId"' in html
+          assert '<script src="app.js">' not in html
+          assert '__MEDISCOPE_DATA__' not in html
+          assert 'id="stationSelect"' in html and 'id="entityName"' in html and 'id="partMin"' in html
+          assert "service_role" not in (p/"trial_config.js").read_text()
+          assert all(x.stat().st_size<1000000 for x in p.iterdir())
+          print("V50_PUBLIC_SHELL_VALIDATED")
+          PY
+          node --check web_public/app.js
+          node --check web_public/trial_auth.js
+      - name: Prepare static-only Wrangler configuration
+        run: |
+          cat > wrangler.jsonc <<'EOF'
+          {
+            "name": "mediascope",
+            "compatibility_date": "2025-12-01",
+            "workers_dev": true,
+            "assets": {"directory": "./web_public"}
+          }
+          EOF
+      - name: Verify existing Worker and deploy
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          WRANGLER_SEND_METRICS: 'false'
+          CI: 'true'
+        run: |
+          set -eu
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "Missing CLOUDFLARE_API_TOKEN secret"; exit 1; }
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[0-9a-fA-F]{32}$ ]] || { echo "Missing or invalid CLOUDFLARE_ACCOUNT_ID secret"; exit 1; }
+          # Do not create a new Worker if the existing name/account is wrong.
+          curl --fail --silent --show-error --max-time 30 \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/mediascope/settings" \
+            > "$RUNNER_TEMP/existing-worker.json"
+          python3 - <<'PY'
+          import json,os
+          from pathlib import Path
+          r=json.loads((Path(os.environ["RUNNER_TEMP"])/"existing-worker.json").read_text())
+          assert r.get("success") is True, "Worker lookup unsuccessful"
+          bindings=r.get("result",{}).get("bindings",[])
+          assert all(b.get("type")=="assets" for b in bindings), "unexpected Worker bindings; review manually before static-only deploy"
+          print("EXISTING_MEDIASCOPE_CONFIRMED")
+          PY
+          npx --yes wrangler@4.50.0 deploy --config wrangler.jsonc --keep-vars
+      - name: Verify deployed site and private-data guard
+        run: |
+          set -eu
+          base=https://mediascope.0104wasa.workers.dev
+          for file in index.html app.js trial_auth.js trial_config.js; do
+            path="$file"
+            if [ "$file" = index.html ]; then path=""; fi
+            ok=false
+            for attempt in 1 2 3 4 5; do
+              if curl -fsS --max-time 20 -H 'Cache-Control: no-cache' "$base/$path?release=$GITHUB_RUN_ID" -o "$RUNNER_TEMP/live-$file" && cmp -s "$RUNNER_TEMP/live-$file" "web_public/$file"; then ok=true; break; fi
+              sleep 5
+            done
+            test "$ok" = true || { echo "Live content mismatch: $file"; exit 1; }
+          done
+          grep -Fq '<script id="data" type="application/json">{}</script>' "$RUNNER_TEMP/live-index.html"
+          echo "MEDISCOPE_V50_CLOUDFLARE_DEPLOYED"
