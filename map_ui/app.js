@@ -367,6 +367,22 @@ if(TEST){
      for(const t of $("types").querySelectorAll("input"))t.checked=t.value==="clinic";
      $("stationSelect").value=String(station.id);$("stationRadius").value="5";$("unknownDistance").checked=false;
      $("stationSelect").dispatchEvent(new Event("change"));assert(filtered.length===657,"V50 5km clinic count");
+     const radiusCounts=[];
+     for(const radius of [5,10,20,30]){
+       $("stationRadius").value=String(radius);
+       assert($("stationRadius").value===String(radius),"V51 radius option "+radius);
+       $("stationRadius").dispatchEvent(new Event("change"));
+       const expected=facilities.filter(f=>f.prefecture==="神奈川県"&&f.facility_type==="clinic"&&validCoord(f)&&haversineKm(station.lat,station.lon,f.latitude,f.longitude)<=radius);
+       const actualIds=new Set(filtered.map(x=>x.f.facility_id));
+       assert(actualIds.size===expected.length&&expected.every(f=>actualIds.has(f.facility_id)),"V51 "+radius+"km filter completeness");
+       assert(filtered.every(x=>x.km<=radius&&x.radius===radius),"V51 "+radius+"km boundary");
+       assert(exportRows().length===expected.length,"V51 "+radius+"km CSV scope");
+       radiusCounts.push(expected.length);
+     }
+     assert(radiusCounts[3]>radiusCounts[2]&&radiusCounts[2]>radiusCounts[1]&&radiusCounts[1]>radiusCounts[0],"V51 expanding radius");
+     $("stationRadius").value="5";$("stationRadius").dispatchEvent(new Event("change"));
+     assert(filtered.length===657,"V51 restored 5km");
+
      $("partMin").value="1";$("unknownStaff").checked=false;$("partMin").dispatchEvent(new Event("change"));
      assert(filtered.length===305,"V50 part time count");
      assert(filtered.filter(x=>arr(x.f.source_inventory).length).length===47,"V50 known inventory subset");
