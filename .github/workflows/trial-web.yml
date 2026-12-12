@@ -90,6 +90,32 @@ jobs:
       - name: Confirm remaining free allowance
         if: github.event_name == 'workflow_dispatch' && inputs.mode != 'build_only' && !inputs.free_confirmed
         run: exit 1
+      - name: Save private rollback manifest before release
+        if: github.event_name == 'workflow_dispatch' && github.ref_name == 'v50-filter-first' && inputs.mode == 'publish_snapshot' && inputs.free_confirmed
+        env:
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          python3 - <<'PY'
+          import json,os
+          from pathlib import Path
+          import discover,trial_web as t
+          rows=discover.api(t.MANIFEST,{"select":"id,snapshot_id,total_parts,metadata,published_at","id":"eq.1"})
+          if len(rows)!=1: raise RuntimeError("expected existing snapshot")
+          old=rows[0]
+          parts=discover.api(t.CHUNKS,{"select":"part","snapshot_id":"eq."+old["snapshot_id"],"order":"part"})
+          if [r["part"] for r in parts]!=list(range(old["total_parts"])): raise RuntimeError("previous snapshot incomplete")
+          (Path(os.environ["RUNNER_TEMP"])/"v50_previous_manifest.json").write_text(json.dumps(old,ensure_ascii=False),encoding="utf-8")
+          print("ROLLBACK_MANIFEST_READY",flush=True)
+          PY
+      - name: Retain rollback manifest in private repository artifact
+        if: github.event_name == 'workflow_dispatch' && github.ref_name == 'v50-filter-first' && inputs.mode == 'publish_snapshot' && inputs.free_confirmed
+        uses: actions/upload-artifact@v4
+        with:
+          name: V50-private-rollback-manifest
+          path: ${{ runner.temp }}/v50_previous_manifest.json
+          retention-days: 7
+          if-no-files-found: error
       - name: Publish private authenticated snapshot
         if: github.event_name == 'workflow_dispatch' && github.ref_name == 'v50-filter-first' && inputs.mode == 'publish_snapshot' && inputs.free_confirmed
         env:
@@ -112,11 +138,12 @@ jobs:
           meta=data["meta"]
           if meta["version"]!="5.0" or meta["facilities"]!=25997 or len(data["facilities"])!=25997 or len(meta["stations"])!=2422 or meta["source_inventory_count"]!=5619 or not meta["staff_data_loaded"]: raise RuntimeError("incomplete tested V5.0 snapshot")
           old=discover.api(t.MANIFEST,{"select":"snapshot_id,total_parts,metadata,published_at","id":"eq.1"})
-          if len(old)!=1: raise RuntimeError("expected existing snapshot")
+          saved=json.loads((Path(os.environ["RUNNER_TEMP"])/"v50_previous_manifest.json").read_text(encoding="utf-8"))
+          if len(old)!=1 or old[0]["snapshot_id"]!=saved["snapshot_id"]: raise RuntimeError("active snapshot changed during release preparation")
           print("PREVIOUS_SNAPSHOT",old[0]["snapshot_id"],old[0]["total_parts"],flush=True)
           # Existing chunks remain in place for rollback. Only the verified tested data is published.
           t.publish(discover.api,data)
           PY
       - name: Remove private test files
         if: always()
-        run: rm -rf "$RUNNER_TEMP/v50_private" "$RUNNER_TEMP/v50-desktop.html" "$RUNNER_TEMP/v50-mobile.html" /tmp/v50-build.log
+        run: rm -rf "$RUNNER_TEMP/v50_private" "$RUNNER_TEMP/v50-desktop.html" "$RUNNER_TEMP/v50-mobile.html" "$RUNNER_TEMP/v50_previous_manifest.json" /tmp/v50-build.log
