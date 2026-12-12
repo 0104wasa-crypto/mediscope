@@ -37,7 +37,7 @@ jobs:
           python3 -m unittest discover -s tests -p 'test_trial*.py' -v
           python3 -m unittest discover -s tests -p 'test_map*.py' -v
       - name: V5.0 private read-only full snapshot and browser checks
-        if: github.event_name == 'workflow_dispatch' && github.ref_name == 'v50-filter-first' && inputs.mode == 'build_only' && inputs.free_confirmed
+        if: github.event_name == 'workflow_dispatch' && github.ref_name == 'v50-filter-first' && (inputs.mode == 'build_only' || inputs.mode == 'publish_snapshot') && inputs.free_confirmed
         env:
           SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -62,7 +62,7 @@ jobs:
             grep -q '<div>MEDISCOPE_BROWSER_TEST_PASS</div>' "$RUNNER_TEMP/v50-$NAME.html"
             echo "V50_BROWSER_PASS $NAME"
           done
-          rm -rf "$RUNNER_TEMP/v50_private" "$RUNNER_TEMP/v50-desktop.html" "$RUNNER_TEMP/v50-mobile.html" /tmp/v50-build.log
+          rm -f "$RUNNER_TEMP/v50-desktop.html" "$RUNNER_TEMP/v50-mobile.html" /tmp/v50-build.log
       - name: Build data-free public login shell
         run: python3 trial_web.py
       - name: Browser test of locked shell (no user credentials or dataset)
@@ -83,20 +83,40 @@ jobs:
       - name: Upload only data-free static web files
         uses: actions/upload-artifact@v4
         with:
-          name: Mediscope-v1.0.1-ID-login-shell
+          name: Mediscope-V50-ID-login-shell
           path: web_public/
           retention-days: 7
           if-no-files-found: error
-      - name: Block unintended deployment from V5.0 development branch
-        if: github.event_name == 'workflow_dispatch' && github.ref_name == 'v50-filter-first' && inputs.mode != 'build_only'
-        run: exit 1
       - name: Confirm remaining free allowance
         if: github.event_name == 'workflow_dispatch' && inputs.mode != 'build_only' && !inputs.free_confirmed
         run: exit 1
       - name: Publish private authenticated snapshot
-        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'publish_snapshot' && inputs.free_confirmed
+        if: github.event_name == 'workflow_dispatch' && github.ref_name == 'v50-filter-first' && inputs.mode == 'publish_snapshot' && inputs.free_confirmed
         env:
           SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           ROLLOUT_FREE_CONFIRMED: 'yes'
-        run: python3 trial_web.py --publish
+        run: |
+          set -eu
+          python3 - <<'PY'
+          import json,os
+          from pathlib import Path
+          import trial_web as t
+          import discover
+          if os.environ.get("ROLLOUT_FREE_CONFIRMED")!="yes": raise RuntimeError("missing allowance confirmation")
+          path=Path(os.environ["RUNNER_TEMP"])/"v50_private/index.html"
+          html=path.read_text(encoding="utf-8")
+          marker='<script id="data" type="application/json">'
+          if html.count(marker)!=1: raise RuntimeError("unexpected tested preview")
+          data=json.loads(html.split(marker,1)[1].split("</script>",1)[0])
+          meta=data["meta"]
+          if meta["version"]!="5.0" or meta["facilities"]!=25997 or len(data["facilities"])!=25997 or len(meta["stations"])!=2422 or meta["source_inventory_count"]!=5619 or not meta["staff_data_loaded"]: raise RuntimeError("incomplete tested V5.0 snapshot")
+          old=discover.api(t.MANIFEST,{"select":"snapshot_id,total_parts,metadata,published_at","id":"eq.1"})
+          if len(old)!=1: raise RuntimeError("expected existing snapshot")
+          print("PREVIOUS_SNAPSHOT",old[0]["snapshot_id"],old[0]["total_parts"],flush=True)
+          # Existing chunks remain in place for rollback. Only the verified tested data is published.
+          t.publish(discover.api,data)
+          PY
+      - name: Remove private test files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/v50_private" "$RUNNER_TEMP/v50-desktop.html" "$RUNNER_TEMP/v50-mobile.html" /tmp/v50-build.log
