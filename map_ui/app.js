@@ -63,6 +63,8 @@ $("entityDataNote").textContent=data.meta?.entity_data_loaded?"公的資料で�
 $("entityName").disabled=!data.meta?.entity_data_loaded;
 $("unknownEntity").disabled=!data.meta?.entity_data_loaded;
 stationOptions();
+$("staffDataNote").textContent=data.meta?.staff_data_loaded?"2026年12月1日基準。医師のみ（歯科医師等を除く）。記載なしは不明。求人有無ではありません。":"医師数データ未取り込み";
+for(const id of ["partMin","fullMin","unknownStaff","candidateStaff"])$(id).disabled=!data.meta?.staff_data_loaded;
 $("stationFind").addEventListener("input",stationOptions);
 
 function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n}
@@ -120,7 +122,7 @@ $("clearSpecs").addEventListener("click",()=>{for(const o of $("specialties").op
 mobile.addEventListener("change",()=>setView(currentView,false));
 setView("map",false);
 function criteria(){
- return {entity:norm($("entityName").value),includeUnknownEntity:$("unknownEntity").checked,station:stationById.get($("stationSelect").value)||null,radius:Number($("stationRadius").value),includeUnknownDistance:$("unknownDistance").checked,key:norm($("keyword").value),prefs:picked("pref"),types:picked("types"),states:picked("states"),
+ return {partMin:$("partMin").value===""?null:Number($("partMin").value),fullMin:$("fullMin").value===""?null:Number($("fullMin").value),unknownStaff:$("unknownStaff").checked,candidateStaff:$("candidateStaff").checked,entity:norm($("entityName").value),includeUnknownEntity:$("unknownEntity").checked,station:stationById.get($("stationSelect").value)||null,radius:Number($("stationRadius").value),includeUnknownDistance:$("unknownDistance").checked,key:norm($("keyword").value),prefs:picked("pref"),types:picked("types"),states:picked("states"),
  specs:selected("specialties"),includeUnknownSpec:$("unknownSpec").checked,func:$("function").value,includeUnknownFunc:$("unknownFunction").checked,
  hasLinks:$("hasLinks").checked,employment:$("jobEmployment").value,jobSpec:$("jobSpecialty").value,days:selected("jobDay"),
  unknownJob:$("unknownJob").checked,recentOnly:$("jobRecent").checked};
@@ -136,8 +138,20 @@ function match(f,q){
  if(!q.prefs.includes(f.prefecture)||!q.types.includes(f.facility_type)||!q.states.includes(state(f)))return null;
  if(q.key&&!f._key.includes(q.key))return null;
  if(q.hasLinks&&!f.links.length&&!arr(f.source_inventory).length)return null;
- let spec="not_selected",func="not_selected",job="not_selected",entity="not_selected",distance="not_selected",km=null;
- if(q.entity){entity=f.entity_status==="legal_entity"?(norm(f.entity_name).includes(q.entity)?"match":"mismatch"):f.entity_status==="individual"?"mismatch":"unknown";if(entity==="mismatch"||(entity==="unknown"&&!q.includeUnknownEntity))return null}
+ let spec="not_selected",func="not_selected",job="not_selected",entity="not_selected",distance="not_selected",staff="not_selected",km=null;
+ if(q.entity){entity=["legal_entity","public_operator"].includes(f.entity_status)?(norm(f.entity_name).includes(q.entity)?(f.enrichment_confidence==="candidate"?"unknown":"match"):(f.enrichment_confidence==="candidate"?"unknown":"mismatch")):f.entity_status==="individual"?"mismatch":"unknown";if(entity==="mismatch"||(entity==="unknown"&&!q.includeUnknownEntity))return null}
+ const staffChecks=[[q.partMin,f.part_time_doctors],[q.fullMin,f.full_time_doctors]].filter(([want])=>want!==null&&want!==undefined);
+ if(staffChecks.length){
+  if(f.enrichment_confidence==="candidate"){
+   if(!q.candidateStaff)return null;
+   // Candidate mismatch never eliminates an unverified workplace.
+   staff="unknown";
+  }else{
+   const results=staffChecks.map(([want,got])=>Number.isInteger(got)?(got>=want?"match":"mismatch"):"unknown");
+   staff=results.includes("mismatch")?"mismatch":results.includes("unknown")?"unknown":"match";
+   if(staff==="mismatch"||(staff==="unknown"&&!q.unknownStaff))return null;
+  }
+ }
  if(q.station){if(validCoord(f)){km=haversineKm(q.station.lat,q.station.lon,f.latitude,f.longitude);distance=km<=q.radius?"match":"mismatch"}else distance="unknown";if(distance==="mismatch"||(distance==="unknown"&&!q.includeUnknownDistance))return null}
  if(q.specs.length){spec=has(f.specialty_labels,q.specs)?"match":f.quality_status!=="indexed"?"unknown":"mismatch";if(spec==="mismatch"||(spec==="unknown"&&!q.includeUnknownSpec))return null}
  if(q.func){func=arr(f.function_candidate_keys).includes(q.func)?"match":"unknown";if(func==="unknown"&&!q.includeUnknownFunc)return null}
@@ -146,7 +160,7 @@ function match(f,q){
    job=results.includes("match")?"match":results.includes("unknown")||(!f.jobs.length&&!q.recentOnly)?"unknown":"mismatch";
    if(job==="mismatch"||(job==="unknown"&&!q.unknownJob))return null;
  }
- return {f,spec,func,job,entity,distance,km,station:q.station,radius:q.radius,unknown:[spec,func,job,entity,distance].filter(x=>x==="unknown").length};
+ return {f,spec,func,job,entity,distance,staff,km,station:q.station,radius:q.radius,unknown:[spec,func,job,entity,distance,staff].filter(x=>x==="unknown").length};
 }
 function applyFilters(){
  syncTouchChoices();lastFilter=criteria();clusterIDs=null;pageNo=0;
@@ -184,7 +198,7 @@ function drawMap(){
  }
  $("mapCount").textContent="地図内 "+nf(shown)+"施設｜全検索結果 "+nf(filtered.length)+"施設";
 }
-const csvHeaders=["V4.9確認済み医師採用ページURL（現在求人未確認）","V4.9採用関連URL候補","V4.9アクセス制限・手動確認URL","V4.9情報源最終観測日","運営法人名","法人名照合状況","法人情報出典","法人情報基準日","指定駅","駅ID","駅距離（km・直線）","指定半径（km）","駅距離出典","駅距離条件","法人名条件","医療機関名","診療科（施設標榜）","住所","電話番号","施設ID","都県","施設種別","公式HP候補","HP確認状況","施設名照合済み採用関連URL","その他採用関連URL候補","採用情報状態","絞り込み条件の確認状況","診療科情報の出典日","電話番号の出典日","採用情報の最終探索日時（JST）","診療機能の関連記載","公式HP等の未確認調査候補URL"];
+const csvHeaders=["常勤医師数（報告値）","非常勤医師数（報告値）","医師数照合信頼度","医師数照合方法","医師数基準日","医師数情報出典","医師数検索条件の判定","V4.9確認済み医師採用ページURL（現在求人未確認）","V4.9採用関連URL候補","V4.9アクセス制限・手動確認URL","V4.9情報源最終観測日","運営法人名","法人名照合状況","法人情報出典","法人情報基準日","指定駅","駅ID","駅距離（km・直線）","指定半径（km）","駅距離出典","駅距離条件","法人名条件","医療機関名","診療科（施設標榜）","住所","電話番号","施設ID","都県","施設種別","公式HP候補","HP確認状況","施設名照合済み採用関連URL","その他採用関連URL候補","採用情報状態","絞り込み条件の確認状況","診療科情報の出典日","電話番号の出典日","採用情報の最終探索日時（JST）","診療機能の関連記載","公式HP等の未確認調査候補URL"];
 function csvCell(v){
  let s=String(v??"");
  // Guard formula injection, including leading whitespace/control characters.
@@ -195,7 +209,7 @@ function csvUrls(urls){return Array.from(new Set(urls.map(safeURL).filter(Boolea
 function csvValues(x){
  const f=x.f,home=f.name_matched_homepage_url||f.hospital_homepage_candidate||f.website;
  const inventory=arr(f.source_inventory),allowed=inventory.filter(r=>!["blocked","manual_only"].includes(r.policy_state));
- return [csvUrls(allowed.filter(r=>r.source_state==="verified_page").map(r=>r.url)),csvUrls(allowed.filter(r=>r.source_state==="candidate").map(r=>r.url)),csvUrls(inventory.filter(r=>["blocked","manual_only"].includes(r.policy_state)).map(r=>r.url)),inventory.map(r=>r.last_seen_at).filter(Boolean).sort().at(-1)||"",f.entity_name||"",f.entity_status==="legal_entity"?"法人照合済み":f.entity_status==="individual"?"個人開設":f.entity_status==="ambiguous"?"照合候補が複数":"未確認",f.entity_source_url||"",f.entity_source_date||"",x.station?.name||"",x.station?.id||"",x.km===null||x.km===undefined?"":x.km.toFixed(3),x.station?x.radius:"",x.station?data.meta.station_source:"",x.distance||"not_selected",x.entity||"not_selected",f.name,arr(f.specialty_labels).join("、"),f.address,f.phone,f.facility_id,f.prefecture,types[f.facility_type],safeURL(home)||"",
+ return [f.full_time_doctors??"",f.part_time_doctors??"",f.enrichment_confidence||"unmatched",f.enrichment_match_method||"",f.entity_source_date||"",f.entity_source_url||"",x.staff||"not_selected",csvUrls(allowed.filter(r=>r.source_state==="verified_page").map(r=>r.url)),csvUrls(allowed.filter(r=>r.source_state==="candidate").map(r=>r.url)),csvUrls(inventory.filter(r=>["blocked","manual_only"].includes(r.policy_state)).map(r=>r.url)),inventory.map(r=>r.last_seen_at).filter(Boolean).sort().at(-1)||"",f.entity_name||"",f.entity_status==="legal_entity"?"法人照合済み":f.entity_status==="individual"?"個人開設":f.entity_status==="ambiguous"?"照合候補が複数":"未確認",f.entity_source_url||"",f.entity_source_date||"",x.station?.name||"",x.station?.id||"",x.km===null||x.km===undefined?"":x.km.toFixed(3),x.station?x.radius:"",x.station?data.meta.station_source:"",x.distance||"not_selected",x.entity||"not_selected",f.name,arr(f.specialty_labels).join("、"),f.address,f.phone,f.facility_id,f.prefecture,types[f.facility_type],safeURL(home)||"",
  f.name_matched_homepage_url?"施設名照合済み（自動）":home?"URL候補・未検証":"未特定",
  csvUrls(arr(f.links).filter(r=>r.link_status==="name_matched_observed").map(r=>r.url)),
  csvUrls(arr(f.links).filter(r=>r.link_status!=="name_matched_observed").map(r=>r.url)),
@@ -224,7 +238,7 @@ function renderList(){
  const inView=$("viewport").checked&&map,b=map?.getBounds();
  visible=filtered.filter(x=>(!clusterIDs||clusterIDs.has(x.f.facility_id))&&(!inView||(validCoord(x.f)&&b.contains([x.f.latitude,x.f.longitude]))));
  const byName=(a,b)=>a.f.name.localeCompare(b.f.name,"ja")||a.f.facility_id.localeCompare(b.f.facility_id);
- visible.sort((a,b)=>$("sort").value==="distance"?((a.km??Infinity)-(b.km??Infinity)||byName(a,b)):a.unknown-b.unknown||($("sort").value==="name"?byName(a,b):states[state(a.f)].rank-states[state(b.f)].rank||byName(a,b)));
+ visible.sort((a,b)=>$("sort").value==="part"?((b.f.enrichment_confidence==="exact"?1:0)-(a.f.enrichment_confidence==="exact"?1:0)||(b.f.part_time_doctors??-1)-(a.f.part_time_doctors??-1)||byName(a,b)):$("sort").value==="distance"?((a.km??Infinity)-(b.km??Infinity)||byName(a,b)):a.unknown-b.unknown||($("sort").value==="name"?byName(a,b):states[state(a.f)].rank-states[state(b.f)].rank||byName(a,b)));
  const pages=Math.max(1,Math.ceil(visible.length/pageSize));pageNo=Math.min(pageNo,pages-1);
  $("count").textContent=nf(visible.length);$("tabResults").textContent="一覧 "+nf(visible.length);$("showResults").textContent=nf(visible.length)+"件を見る";$("page").textContent=(pageNo+1)+" / "+pages;
  $("prev").disabled=pageNo<=0;$("next").disabled=pageNo+1>=pages;
@@ -240,7 +254,7 @@ function renderList(){
    const tags=el("div",undefined,"row-tags");
    for(const t of arr(f.specialty_labels).slice(0,5))tags.append(el("span",t));
    if(arr(f.specialty_labels).length>5)tags.append(el("span","+"+(f.specialty_labels.length-5)));
-   if(f.entity_name)tags.append(el("span",f.entity_name));if(x.km!==null)tags.append(el("span","駅から "+x.km.toFixed(2)+"km（直線）"));if(!validCoord(f))tags.append(el("span","座標未取得"));
+   if(f.entity_name)tags.append(el("span",f.entity_name+(f.enrichment_confidence==="candidate"?"（照合候補）":"")));if(Number.isInteger(f.part_time_doctors))tags.append(el("span","非常勤医師 "+f.part_time_doctors+"人"+(f.enrichment_confidence==="candidate"?"（照合候補）":"")));if(x.km!==null)tags.append(el("span","駅から "+x.km.toFixed(2)+"km（直線）"));if(!validCoord(f))tags.append(el("span","座標未取得"));
    if(x.unknown)tags.append(el("span","絞り込み条件：要確認"));
    else if([x.spec,x.func,x.job].includes("match"))tags.append(el("span","指定条件の記載あり"));
    if(f.links.length||arr(f.source_inventory).length)tags.append(el("span","採用関連 "+new Set([...f.links,...arr(f.source_inventory)].map(r=>r.url)).size+"件"));
@@ -253,7 +267,7 @@ function urlRow(s,label,url,info){const r=el("div",undefined,"linkrow");r.append
 function openDetail(f,pan){
  selectedId=f.facility_id;$("detailTitle").textContent=f.name;$("detailSub").textContent=types[f.facility_type]+"｜"+f.prefecture;
  const body=$("detailBody");body.replaceChildren();
- let s=section(body,"施設情報");s.append(labelState(state(f)));if(previousPositiveDate(f)!==null)para(s,"募集記載の確認日（JST）",date(previousPositiveDate(f)));para(s,"運営法人名",f.entity_name||(f.entity_status==="individual"?"個人開設":"未確認"));if(f.entity_source_url)urlRow(s,"法人情報の出典",f.entity_source_url,f.entity_source_date||"基準日未確認");para(s,"住所",f.address);para(s,"電話",f.phone);para(s,"電話情報の出典日",f.phone_source_date);para(s,"施設データ基準日",f.source_snapshot);para(s,"最終探索日時（JST）",date(f.last_checked_at));para(s,"探索状態",discoveryLabels[f.discovery_status]||f.discovery_status);if(!validCoord(f))s.append(el("p","座標未取得のためマップには表示されません。","notice"));
+ let s=section(body,"施設情報");s.append(labelState(state(f)));if(previousPositiveDate(f)!==null)para(s,"募集記載の確認日（JST）",date(previousPositiveDate(f)));para(s,"常勤医師数",Number.isInteger(f.full_time_doctors)?String(f.full_time_doctors)+"人":"不明");para(s,"非常勤医師数",Number.isInteger(f.part_time_doctors)?String(f.part_time_doctors)+"人":"不明");para(s,"照合区分",f.enrichment_confidence||"未確認");para(s,"運営法人名",f.entity_name||(f.entity_status==="individual"?"個人開設":"未確認"));if(f.entity_source_url)urlRow(s,"法人情報の出典",f.entity_source_url,f.entity_source_date||"基準日未確認");para(s,"住所",f.address);para(s,"電話",f.phone);para(s,"電話情報の出典日",f.phone_source_date);para(s,"施設データ基準日",f.source_snapshot);para(s,"最終探索日時（JST）",date(f.last_checked_at));para(s,"探索状態",discoveryLabels[f.discovery_status]||f.discovery_status);if(!validCoord(f))s.append(el("p","座標未取得のためマップには表示されません。","notice"));
  s=section(body,"診療科・診療機能");para(s,"標榜診療科",arr(f.specialty_labels).join("、"));para(s,"診療科品質",qualityLabels[f.quality_status]||f.quality_status);para(s,"診療科情報の出典日",f.specialty_source_date);para(s,"診療機能の関連記載",arr(f.function_candidate_keys).map(k=>functions[k]||k).join("、"));s.append(el("p","診療機能の実施有無は未確認。施設の診療科は求人の募集診療科とは別です。","notice"));if(f.unresolved_labels.length)para(s,"要確認の原文",f.unresolved_labels.join("／"));const raw=el("details");raw.append(el("summary","元の診療科記載"),el("p",f.raw_specialty_labels.join("／")||"なし","muted"));s.append(raw);
  s=section(body,"公式HP・採用情報");
  const homes=new Set();
@@ -273,7 +287,7 @@ function openDetail(f,pan){
 }
 function closeDetail(){$("detail").classList.remove("open");$("detail").setAttribute("aria-hidden","true");selectedId=null;renderList()}
 function reset(){
- $("keyword").value="";$("specialtyFind").value="";$("entityName").value="";$("stationFind").value="";$("stationSelect").value="";$("stationRadius").value="5";$("unknownDistance").checked=true;$("unknownEntity").checked=true;stationOptions();for(const id of ["pref","types","states"])for(const e of $(id).querySelectorAll("input"))e.checked=true;
+ $("keyword").value="";$("specialtyFind").value="";$("entityName").value="";$("stationFind").value="";$("stationSelect").value="";$("stationRadius").value="5";$("unknownDistance").checked=true;$("partMin").value="";$("fullMin").value="";$("unknownStaff").checked=true;$("candidateStaff").checked=true;$("unknownEntity").checked=true;stationOptions();for(const id of ["pref","types","states"])for(const e of $(id).querySelectorAll("input"))e.checked=true;
  for(const o of $("specialties").options){o.selected=false;o.hidden=false}
  for(const id of ["function","jobEmployment","jobSpecialty"])$(id).value="";
  for(const o of $("jobDay").options)o.selected=false;
@@ -300,7 +314,7 @@ let timer; $("keyword").addEventListener("input",()=>{clearTimeout(timer);timer=
 $("exportCsv").addEventListener("click",exportCSV);
 $("specialtyFind").addEventListener("input",syncTouchChoices);
 $("entityName").addEventListener("input",()=>{clearTimeout(timer);timer=setTimeout(()=>{timer=null;applyFilters()},160)});
-for(const id of ["stationSelect","stationRadius","unknownDistance","unknownEntity","pref","types","states","specialties","unknownSpec","function","unknownFunction","hasLinks","jobEmployment","jobSpecialty","jobDay","unknownJob","jobRecent"])$(id).addEventListener("change",applyFilters);
+for(const id of ["partMin","fullMin","unknownStaff","candidateStaff","stationSelect","stationRadius","unknownDistance","unknownEntity","pref","types","states","specialties","unknownSpec","function","unknownFunction","hasLinks","jobEmployment","jobSpecialty","jobDay","unknownJob","jobRecent"])$(id).addEventListener("change",applyFilters);
 setupMap();applyFilters();
 if(TEST){
  try{
