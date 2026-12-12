@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import urlopen
 import discover
+from filter_enrichment_v50 import enrich
 
 ROOT=Path(__file__).resolve().parent
 FIELDS="facility_id,name,facility_type,prefecture,address,website,website_url_valid,phone,phone_source_date,latitude,longitude,coordinate_valid,source_snapshot,specialty_labels,raw_specialty_labels,unresolved_labels,function_candidate_keys,specialty_source_date,quality_status,discovery_status,hospital_cached_status,hospital_live_status,last_checked_at,name_matched_homepage_url,homepage_status,hospital_homepage_candidate,map_evidence_state,discovery_reason"
@@ -85,7 +86,7 @@ def collect(api):
     coords=sum(bool(f["coordinate_valid"]) and isinstance(f["latitude"],(int,float)) and isinstance(f["longitude"],(int,float)) and -90<=f["latitude"]<=90 and -180<=f["longitude"]<=180 for f in facilities)
     if coords!=25330: raise RuntimeError("coordinate coverage mismatch")
     meta=dict(version="0.9.1",generated_at=datetime.now(timezone.utc).isoformat(),facilities=len(facilities),coordinates=coords,links=links,job_blocks=jobs,manual_leads=leads,unsafe_urls_excluded=unsafe)
-    return dict(meta=meta,facilities=facilities)
+    return enrich(dict(meta=meta,facilities=facilities))
 
 def json_script(value):
     # JSON in script element must not be able to terminate its enclosing tag.
