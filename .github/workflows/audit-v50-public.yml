@@ -1,0 +1,79 @@
+name: Audit exact V5.0 public artifact and live site
+on:
+  workflow_dispatch:
+    inputs:
+      free_confirmed:
+        description: I checked remaining free allowance; read-only audit
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    if: inputs.free_confirmed
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download exact previously distributed artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 48967453177 --repo "$GITHUB_REPOSITORY" --name Mediscope-V50-simple-map-shell --dir "$RUNNER_TEMP/audit_public"
+      - name: Read active production snapshot without changing data
+        env:
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          python3 - <<'PY'
+          import json,os
+          from pathlib import Path
+          from urllib.parse import urlencode
+          from urllib.request import Request,urlopen
+          from concurrent.futures import ThreadPoolExecutor
+          base="https://fwhzstchvkkjhqiyyfpj.supabase.co/rest/v1/"
+          key=os.environ["SUPABASE_SERVICE_ROLE_KEY"]
+          assert key
+          def read(table,params):
+              req=Request(base+table+"?"+urlencode(params),headers={"apikey":key,"Authorization":"Bearer "+key})
+              with urlopen(req,timeout=30) as r: return json.load(r)
+          manifests=read("trial_manifest_v10",{"select":"snapshot_id,total_parts,metadata","id":"eq.1"})
+          assert len(manifests)==1
+          m=manifests[0]
+          assert m["metadata"]["version"]=="5.0" and m["total_parts"]==52
+          def part(i):
+              rows=read("trial_chunks_v10",{"select":"part,payload","snapshot_id":"eq."+m["snapshot_id"],"part":"eq."+str(i)})
+              assert len(rows)==1 and rows[0]["part"]==i
+              return rows[0]
+          with ThreadPoolExecutor(max_workers=4) as ex: chunks=list(ex.map(part,range(m["total_parts"])))
+          p=Path(os.environ["RUNNER_TEMP"])/"audit_private.json"
+          p.write_text(json.dumps({"manifest":m,"chunks":chunks},ensure_ascii=False,separators=(",",":")))
+          p.chmod(0o600)
+          print("ACTIVE_V50_SNAPSHOT_READ",len(chunks))
+          PY
+      - name: Exact artifact login-to-search browser audit
+        run: |
+          export CHROME="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          node tests/audit_exact_v50_artifact.mjs "$RUNNER_TEMP/audit_public" "$RUNNER_TEMP/audit_private.json"
+      - name: Compare publicly served files byte for byte
+        if: always()
+        run: |
+          set -eu
+          test -f "$RUNNER_TEMP/audit_public/index.html"
+          base=https://mediascope.0104wasa.workers.dev
+          mismatch=0
+          for file in index.html app.js trial_auth.js trial_config.js simple_map.js maplibre-gl.js leaflet-maplibre-gl.js; do
+            remote="$file"
+            if [ "$file" = index.html ]; then remote=""; fi
+            if curl -fsS --max-time 20 -H 'Cache-Control: no-cache' "$base/$remote?audit=$GITHUB_RUN_ID" -o "$RUNNER_TEMP/live-$file" && cmp -s "$RUNNER_TEMP/live-$file" "$RUNNER_TEMP/audit_public/$file"; then
+              echo "LIVE_MATCH $file"
+            else
+              echo "LIVE_MISMATCH_OR_UNREACHABLE $file"
+              mismatch=1
+            fi
+          done
+          test "$mismatch" = 0
+      - name: Remove private audit fixture
+        if: always()
+        run: rm -f "$RUNNER_TEMP/audit_private.json"
