@@ -83,6 +83,7 @@ options("specialties",specialties.map(x=>[x,x]));options("jobSpecialty",specialt
 options("function",Object.entries(functions));options("jobDay",["月曜","火曜","水曜","木曜","金曜","土曜","日曜"].map(x=>[x,x]));
 for(const [k,v] of Object.entries(states)){const n=el("span");n.append(dot(k),document.createTextNode(v.label));$("legend").append(n)}
 $("snapshot").textContent="データ生成 "+date(data.meta.generated_at)+" JST";
+if($("versionLabel"))$("versionLabel").textContent=data.meta.staff_data_loaded?"5.0":String(data.meta.version||"0.9.1");
 facilities.forEach(f=>{f._key=norm(f.name+" "+f.address+" "+f.prefecture);});
 let filtered=[],visible=[],pageNo=0,clusterIDs=null,selectedId=null,map=null,layer=null,tiles=null,tilesOn=!TEST,lastFilter=null;
 const pageSize=50;
@@ -219,10 +220,14 @@ function buildCSV(rows){
  return "\uFEFF"+[csvHeaders,...rows.map(csvValues)].map(row=>row.map(csvCell).join(",")).join("\r\n")+"\r\n";
 }
 function exportRows(){const b=$("viewport").checked&&map?map.getBounds():null;return b?filtered.filter(x=>validCoord(x.f)&&b.contains([x.f.latitude,x.f.longitude])):filtered;}
+function sortResults(rows){
+ const byName=(a,b)=>a.f.name.localeCompare(b.f.name,"ja")||a.f.facility_id.localeCompare(b.f.facility_id);
+ return rows.slice().sort((a,b)=>$("sort").value==="part"?((b.f.enrichment_confidence==="exact"?1:0)-(a.f.enrichment_confidence==="exact"?1:0)||(b.f.part_time_doctors??-1)-(a.f.part_time_doctors??-1)||byName(a,b)):$("sort").value==="distance"?((a.km??Infinity)-(b.km??Infinity)||byName(a,b)):a.unknown-b.unknown||($("sort").value==="name"?byName(a,b):states[state(a.f)].rank-states[state(b.f)].rank||byName(a,b)));
+}
 function exportCSV(){
  // A pending keyword debounce must not export an earlier search.
  if(timer){clearTimeout(timer);timer=null;applyFilters()}
- const rows=exportRows();
+ const rows=sortResults(exportRows());
  if(!rows.length)return;
  const count=rows.length;
  const blob=new Blob([buildCSV(rows)],{type:"text/csv;charset=utf-8"});
@@ -236,8 +241,7 @@ function exportCSV(){
 function renderList(){
  const inView=$("viewport").checked&&map,b=map?.getBounds();
  visible=filtered.filter(x=>(!clusterIDs||clusterIDs.has(x.f.facility_id))&&(!inView||(validCoord(x.f)&&b.contains([x.f.latitude,x.f.longitude]))));
- const byName=(a,b)=>a.f.name.localeCompare(b.f.name,"ja")||a.f.facility_id.localeCompare(b.f.facility_id);
- visible.sort((a,b)=>$("sort").value==="part"?((b.f.enrichment_confidence==="exact"?1:0)-(a.f.enrichment_confidence==="exact"?1:0)||(b.f.part_time_doctors??-1)-(a.f.part_time_doctors??-1)||byName(a,b)):$("sort").value==="distance"?((a.km??Infinity)-(b.km??Infinity)||byName(a,b)):a.unknown-b.unknown||($("sort").value==="name"?byName(a,b):states[state(a.f)].rank-states[state(b.f)].rank||byName(a,b)));
+ visible=sortResults(visible);
  const pages=Math.max(1,Math.ceil(visible.length/pageSize));pageNo=Math.min(pageNo,pages-1);
  $("count").textContent=nf(visible.length);$("tabResults").textContent="一覧 "+nf(visible.length);$("showResults").textContent=nf(visible.length)+"件を見る";$("page").textContent=(pageNo+1)+" / "+pages;
  $("prev").disabled=pageNo<=0;$("next").disabled=pageNo+1>=pages;
@@ -342,6 +346,40 @@ if(TEST){
    $("specialtyFind").value="消化器";syncTouchChoices();assert(Array.from($("specialtyPicker").querySelectorAll("label")).some(x=>x.hidden),"specialty search");$("specialtyFind").value="";syncTouchChoices();
    if(new URLSearchParams(location.search).get("mobile")==="1"){assert(mobile.matches,"mobile viewport");$("tabFilters").click();assert(document.body.dataset.view==="filters"&&getComputedStyle(document.querySelector(".map-area")).display==="none","mobile filter tab");$("showResults").click();assert(document.body.dataset.view==="results"&&getComputedStyle($("exportCsv")).display!=="none","mobile list CSV");$("tabMap").click();assert(document.body.dataset.view==="map"&&map.getSize().x>0,"mobile map resize");assert(document.documentElement.scrollWidth<=innerWidth+1,"mobile no horizontal overflow")}
    const missing=facilities.find(f=>!validCoord(f));openDetail(missing,false);assert($("detailBody").textContent.includes("座標未取得"),"missing coord retained");closeDetail();
+   if(new URLSearchParams(location.search).get("v50")==="1"){
+     assert(data.meta.staff_data_loaded&&data.meta.entity_data_loaded,"V50 enriched data required");
+     assert(stationRows.length===2422&&stationById.size===2422,"V50 station master");
+     assert(facilities.filter(f=>f.enrichment_confidence==="exact").length===14521&&facilities.filter(f=>f.enrichment_confidence==="candidate").length===8593,"V50 linkage coverage");
+     assert(facilities.filter(f=>Number.isInteger(f.part_time_doctors)&&f.part_time_doctors>=1).length===11402,"V50 staffing coverage");
+     assert(facilities.reduce((n,f)=>n+arr(f.source_inventory).length,0)===5619,"V50 source inventory");
+     reset();
+     $("stationFind").value="東神奈川駅";$("stationFind").dispatchEvent(new Event("input"));
+     const station=stationRows.find(s=>s.name==="東神奈川");
+     assert(station&&Array.from($("stationSelect").options).some(o=>o.value===String(station.id)),"V50 station suffix search");
+     for(const p of $("pref").querySelectorAll("input"))p.checked=p.value==="神奈川県";
+     for(const t of $("types").querySelectorAll("input"))t.checked=t.value==="clinic";
+     $("stationSelect").value=String(station.id);$("stationRadius").value="5";$("unknownDistance").checked=false;
+     $("stationSelect").dispatchEvent(new Event("change"));assert(filtered.length===657,"V50 5km clinic count");
+     $("partMin").value="1";$("unknownStaff").checked=false;$("partMin").dispatchEvent(new Event("change"));
+     assert(filtered.length===305,"V50 part time count");
+     assert(filtered.filter(x=>arr(x.f.source_inventory).length).length===47,"V50 known inventory subset");
+     $("candidateStaff").checked=false;$("candidateStaff").dispatchEvent(new Event("change"));
+     assert(filtered.length===163,"V50 exact staff count");
+     $("candidateStaff").checked=true;$("candidateStaff").dispatchEvent(new Event("change"));
+     $("sort").value="distance";$("sort").dispatchEvent(new Event("change"));
+     const rows=sortResults(exportRows());
+     assert(rows.length===305&&rows.every((x,i)=>x.km<=5&&(!i||rows[i-1].km<=x.km)),"V50 sorted full export");
+     clusterIDs=new Set([rows[0].f.facility_id]);renderList();
+     assert(visible.length===1&&exportRows().length===305&&$("exportCsv").textContent.includes("305"),"V50 cluster does not restrict CSV");
+     const captured=buildCSV(sortResults(exportRows()));
+     assert(captured.charCodeAt(0)===0xFEFF&&captured.includes(csvCell(rows[304].f.facility_id))&&csvValues(rows[0]).length===csvHeaders.length,"V50 CSV fields and complete scope");
+     const operator=facilities.find(f=>f.enrichment_confidence==="exact"&&f.entity_name&&["legal_entity","public_operator"].includes(f.entity_status));
+     assert(operator,"V50 known entity");
+     reset();$("entityName").value=operator.entity_name;$("unknownEntity").checked=false;applyFilters();
+     assert(filtered.some(x=>x.f.facility_id===operator.facility_id)&&filtered.every(x=>x.f.entity_name&&norm(x.f.entity_name).includes(norm(operator.entity_name))),"V50 legal entity search");
+     reset();assert(filtered.length===25997,"V50 reset");
+     document.body.append(el("div","MEDISCOPE_V50_BROWSER_TEST_PASS"));
+   }
    document.body.append(el("div","MEDISCOPE_BROWSER_TEST_PASS"));
  }catch(e){document.body.append(el("div","MEDISCOPE_BROWSER_TEST_FAIL "+e.message));console.error(e)}
 }
