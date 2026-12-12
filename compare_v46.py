@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
-from evaluate_v45 import csvrows, evaluate, getfile, need, save, sha
+from evaluate_v45 import csvrows, evaluate, getfile, need, save, sha, urlkey
 
 
 def encode_path(url):
@@ -20,7 +20,22 @@ def normalize(rows, key):
     return [dict(row, **{key: encode_path(row[key])}) for row in rows]
 
 
-def compare(cohort, baseline, prediction, reference, out):
+def supplemental(facilities, candidates, reviews):
+    """Credit reviewed alternatives once, within the original positive denominator."""
+    positive = {f["facility_id"] for f in facilities if int(f["reference_urls"])}
+    matched = {f["facility_id"] for f in facilities if int(f["autonomous_exact_hits"])}
+    eligible = {(r["facility_id"], urlkey(r["review_url"])) for r in candidates
+                if r["scope"] == "facility_site_review" and r["captured_document"] == "True"}
+    extra = {r["facility_id"] for r in reviews if r["candidate_status"] == "relevant"
+             and (r["facility_id"], urlkey(r["review_url"])) in eligible}
+    extra = (extra & positive) - matched
+    return dict(confirmed_alternative_ids=sorted(extra),
+                confirmed_facilities=len(matched | extra),
+                positive_facilities=len(positive),
+                confirmed_recall=len(matched | extra) / len(positive) if positive else None)
+
+
+def compare(cohort, baseline, prediction, reference, out, reviews=None):
     files = {}
 
     def load(directory, name, prefix=""):
@@ -34,6 +49,12 @@ def compare(cohort, baseline, prediction, reference, out):
     need(data["seed"] == "mediscope-v45-blind-20261212", "cohort version")
     refs = load(reference, "independent_facilities.csv")
     pages = normalize(load(reference, "independent_pages.csv"), "reference_url")
+    judged = []
+    if reviews:
+        payload = Path(reviews).read_bytes()
+        files["reviews"] = sha(payload)
+        judged = normalize(csvrows(payload), "review_url")
+    used = set()
     out = Path(out)
     out.mkdir(exist_ok=False)
     result = {}
@@ -55,11 +76,19 @@ def compare(cohort, baseline, prediction, reference, out):
                 # Project into the old evaluator's autonomous set only here.
                 row["scope"] = "facility_site_review"
         s, f, q, m = evaluate(data["facilities"], fs, urls, refs, pages)
+        if judged:
+            keys = {(x["facility_id"], urlkey(x["review_url"])) for x in urls}
+            subset = [r for r in judged if (r["facility_id"], urlkey(r["review_url"])) in keys]
+            used.update((r["facility_id"], urlkey(r["review_url"])) for r in subset)
+            # The existing evaluator checks dates, contradictory labels and evidence.
+            evaluate(data["facilities"], fs, urls, refs, pages, subset)
+            s["supplemental"] = supplemental(f, urls, subset)
         result[label] = s
         hits[label] = {x["facility_id"] for x in f if x["autonomous_exact_hits"]}
         save(out, (label + "_facilities.csv"), f, list(f[0]))
         save(out, (label + "_misses.csv"), m, list(m[0]) if m else ["facility_id", "reference_url"])
         save(out, (label + "_adjudication.csv"), q, list(q[0]) if q else ["facility_id", "review_url"])
+    need(len(used) == len(judged), "unmatched or duplicate adjudication")
     result.update(
         input_sha256=files,
         gained=sorted(hits["v46"] - hits["v45"]),
@@ -75,4 +104,5 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     for name in ("cohort", "baseline", "prediction", "reference", "out"):
         parser.add_argument("--" + name, required=True)
+    parser.add_argument("--reviews")
     compare(**vars(parser.parse_args()))

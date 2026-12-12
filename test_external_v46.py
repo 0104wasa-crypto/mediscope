@@ -101,6 +101,64 @@ class External(unittest.TestCase):
             t.fetch(url, "html")
         self.assertNotIn(url, self.calls)
 
+    def test_exact_job_table(self):
+        self.web[JOB] = response("<h1>医師募集</h1><p>施設名 | 架空総合病院</p><p>勤務形態 | 常勤</p>")
+        self.assertEqual(self.crawl(), [JOB])
+
+    def test_legal_name_requires_full_identity(self):
+        f = dict(F, name="医療法人朝日会架空総合病院")
+        rows = [{"text": "施設名 | 架空総合病院"}, {"text": "応募資格 | 医師免許"}]
+        self.assertFalse(v.new_evidence(f, rows, False, f["name"]))
+        self.assertTrue(v.new_evidence(f, rows, False, f["name"] + " " + f["address"]))
+
+    def test_filter_then_actual_workplace(self):
+        rows = [{"text": x} for x in ("勤務地", "雇用形態", "キーワード", "検索する",
+                                      "勤務地", "【架空総合病院】東京都架空区架空1-2-3")]
+        self.assertTrue(v.new_evidence(F, rows, False))
+        self.assertFalse(v.new_evidence(F, rows[:4], False))
+        self.assertFalse(v.new_evidence(F, rows + [{"text": "勤務先：別病院"}], False))
+        rows[-1]["text"] = "【架空総合病院】東京都架空区架空1-2-30"
+        self.assertFalse(v.new_evidence(F, rows, False))
+
+    def test_named_site_direct_only(self):
+        rows = [{"text":"架空総合病院の医師採用WEBサイトを開設しました。"}, {"text":"架空総合病院で働く"}]
+        self.assertTrue(v.new_evidence(F, rows, True))
+        self.assertFalse(v.new_evidence(F, rows, False))
+        self.assertFalse(v.new_evidence(F, rows[:1], True))
+        self.assertFalse(v.new_evidence(F, rows + [{"text":"勤務地：他病院"}], True))
+
+    def test_prefecture_omission(self):
+        f = dict(F, address="東京都架空市架空区桜町1-2-3")
+        self.assertTrue(v.verified_home(f, "架空総合病院 架空市架空区桜町1-2-3"))
+        for text in ("架空総合病院 架空市架空区桜町1-2-33", "架空総合病院 架空市架空区桜町1-2-3-4",
+                     "架空市架空区桜町1-2-3", "架空総合病院 神奈川県架空市架空区桜町1-2-3"):
+            self.assertFalse(v.verified_home(f, text))
+
+    def test_route_priority(self):
+        self.assertGreater(v.route_score(4, SITE, "採用", False, 1, [JOB]),
+                           v.route_score(4, SITE, "採用", False, 1, []))
+        self.assertGreater(v.route_score(5, JOB, "医師募集", True, 2, []),
+                           v.route_score(4, SITE+"questionnaire.pdf", "問診票", True, 1, []))
+
+    def test_reviewed_alternatives(self):
+        from compare_v46 import supplemental
+        row = dict(facility_id="a", review_url=JOB, scope="facility_site_review",
+                   captured_document="True", candidate_status="relevant")
+        fs = [dict(facility_id="a",reference_urls=2,autonomous_exact_hits=0)]
+        self.assertEqual(supplemental(fs,[row],[row])["confirmed_facilities"], 1)
+        self.assertEqual(supplemental(fs,[dict(row,scope="external_manual")],[row])["confirmed_facilities"], 0)
+        fs[0]["autonomous_exact_hits"] = 1
+        self.assertFalse(supplemental(fs,[row],[row])["confirmed_alternative_ids"])
+
+    def test_replay_rejects_tampering(self):
+        import replay_v462 as replay
+        folder = self.out / "raw" / v.digest(b"fid")[:24]
+        folder.mkdir(parents=True)
+        sha = v.digest(b"original")
+        (folder / (sha + ".gz")).write_bytes(v.gzip.compress(b"changed"))
+        with self.assertRaises(ValueError):
+            replay.raw_doc(self.out, "fid", sha)
+
     def test_direct_and_merge(self):
         self.assertEqual(self.crawl(), [JOB])
         self.assertEqual(

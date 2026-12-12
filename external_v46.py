@@ -53,6 +53,61 @@ def document_exception(base, u, label):
     return ""
 
 
+def tracking_entry(u, label):
+    """A linked tenant homepage with only public campaign parameters."""
+    p = urlsplit(u)
+    return bool(
+        p.scheme == "https" and p.netloc == "r4510.jp"
+        and re.fullmatch(r"/[a-zA-Z0-9_-]{1,60}/", p.path)
+        and re.fullmatch(r"utm_source=[a-zA-Z0-9_-]{1,60}&utm_medium=referral(?:&utm_campaign=[a-zA-Z0-9_-]{1,60})?", p.query)
+        and dr.HIRING.search(dr.norm(label)) and eligible(u, label)
+        and scope(u, p._replace(query="").geturl(), "html", label)
+    )
+
+
+def main_office_job(f, u, label, units, body):
+    """Require agreement across link, physician section, title and job table."""
+    city = re.match(r"([^市区町村]{1,12}[市区町村])", f["address"].removeprefix(f["prefecture"]))
+    title = dr.norm(body).split(" | ", 1)
+    if (not city or len(title) != 2 or not re.search(r"/doctor/(guidelines|jobs|recruit)/.+", urlsplit(u).path)
+            or not any(title[1].startswith(n + "グループドクター採用サイト") for n in name_aliases(f["name"]))
+            or "本院(" + city[1] + ")" not in dr.norm(label)):
+        return None
+    lines = [dr.norm(x["text"]) for x in units]
+    if not {"応募資格", "給与", "雇用形態"} <= set(lines) or any(WORK.match(s) for s in lines):
+        return None
+    for line in lines[:4]:
+        if (line == title[0] and line in dr.norm(label)
+                and re.fullmatch(r"【(?:常勤|定期非常勤|非常勤)】[^()]{1,32}\(本院\)", line)
+                and not OTHER.search(line)):
+            return line, "本院(" + city[1] + ")"
+    return None
+
+
+def focus_routes(plans, previous, recovered, diagnostics):
+    """Choose retries without access to reference URLs or labels."""
+    statuses = {}
+    blocked = set()
+    for e in previous["events"]:
+        fid = e["facility_id"]
+        statuses.setdefault(fid, set()).add(e["result"])
+        if STOP.search(e["result"]) or e["result"] in ("policy_quarantine", "master_changed_review"):
+            blocked.add(fid)
+    ready = {x["facility_id"] for x in diagnostics if "possible_match_recheck" in x["reason"]}
+    selected = {}
+    for fid, routes in plans.items():
+        if fid in blocked or fid in recovered:
+            continue
+        ext = [x for x in routes if x["route"] == "external"
+               and rank(x["chain"][-1], x["label"], False)]
+        change = (fid in ready or "request_or_time_budget" in statuses.get(fid, set())
+                  or any(tracking_entry(x["chain"][-1], x["label"]) for x in ext))
+        if change and ext:
+            selected[fid] = ext
+    require(len(selected) <= 12, "targeted run limit")
+    return selected
+
+
 def rank(u, label, inside=False):
     text = dr.norm(label) + " " + dr.location(u)
     if (
@@ -63,6 +118,8 @@ def rank(u, label, inside=False):
         or PROFILE.search(text)
     ):
         return 0
+    if inside and re.fullmatch(r"/[a-zA-Z0-9_-]+/job_\d+\.html", urlsplit(u).path) and not dr.physician(label):
+        return 4 if SPECIALTY.search(label) else 0
     hiring = dr.HIRING.search(text) or (not inside and PORTAL.search(live.host(u)))
     if dr.physician(text) and (hiring or inside):
         return 5
@@ -72,7 +129,7 @@ def rank(u, label, inside=False):
 
 
 def allowed_root(u, label):
-    return (
+    return tracking_entry(u, label) or (
         u.startswith("https://")
         and eligible(u, label)
         and scope(u, u, kind_of(u), label)
@@ -165,7 +222,91 @@ class Transport(cap.Transport):
         return status, headers, b
 
 
-def assess(f, u, units, external):
+def address_without_prefecture(f, text):
+    """Keep the entire municipality and lot number. Never strip building or room."""
+    from structured_evidence_v13 import address_key
+    pref = f.get("prefecture", "")
+    addr = address_key(f.get("address", ""))
+    if not pref or not addr.startswith(pref):
+        return False
+    # Compare the same full floor number, with or without a prefecture.
+    local = re.sub(r"(?<=\d)[fF]$", "階", addr[len(pref):])
+    normalized = re.sub(r"(?<=\d)[fF](?![a-zA-Z])", "階", address_key(text))
+    if len(local) < 10 or not re.search(r"[市区町村].*\d", local):
+        return False
+    return bool(re.search(r"(?<![都道府県])" + re.escape(local) + r"(?![\d号室-])", normalized))
+
+
+def verified_home(f, text):
+    ev = identity_evidence(f, text)
+    return ev["name"] and (ev["supported"] or address_without_prefecture(f, text))
+
+
+def new_evidence(f, units, direct, body=""):
+    """A linked recruitment site establishes page relevance, never a job placement."""
+    rows = [dr.norm(x.get("text")) for x in units]
+    aliases = name_aliases(f["name"])
+    signals = []
+    for j, row in enumerate(rows):
+        if WORK.match(row):
+            if WORK.fullmatch(row.rstrip(" :：|")):
+                # Ignore only the explicit search widget, not a different job location.
+                if rows[j+1:j+4] == ["雇用形態", "キーワード", "検索する"]:
+                    continue
+                value = rows[j+1] if j+1 < len(rows) else ""
+            else:
+                value = WORK.sub("", row, count=1).lstrip(" :|")
+            m = re.fullmatch(r"【([^】]+)】\s*(.+)", value)
+            if not (keyname(value) in aliases or
+                    (m and keyname(m[1]) in aliases and (
+                        identity_evidence(f, m[2])["address"] or address_without_prefecture(f, m[2])))):
+                return ""
+            signals.append("勤務地 " + value)
+        elif re.match(r"^(施設名|採用施設)\s*[:|]", row):
+            name = keyname(re.split(r"[:|]", row, maxsplit=1)[1])
+            # A joined legal name may lose the prefix only with full name + address.
+            ev = identity_evidence(f, body or " ".join(rows))
+            full = keyname(f["name"])
+            prefix = full[:-len(name)] if name else ""
+            if name not in aliases and not (
+                len(name) >= 4 and full.endswith(name) and re.fullmatch(
+                    r"(?:社会|特定)?医療法人(?:社団|財団)?.{1,20}会", prefix)
+                and ev["name"] and ev["address"]
+            ):
+                return ""
+            if any(re.match(r"^(応募資格|勤務形態|募集状況|職種)\s*[:|]", s) for s in rows):
+                signals.append(row)
+            else:
+                return ""
+    if signals:
+        return " | ".join(signals)[:450]
+    if direct and len(rows) > 1:
+        for row in rows:
+            m = re.fullmatch(r"(.+?)の医師採用(?:WEB|公式)?サイト(?:を開設しました。?)?", row, re.I)
+            if m and keyname(m[1]) in aliases and any(
+                keyname(other).startswith(m[1] + "で") for other in rows
+            ):
+                return row
+    return ""
+
+
+def route_score(priority, u, label, external, depth, tail):
+    # Advance short official paths to physician portals before generic menus.
+    end = dr.location(tail[-1] if tail else u)
+    if not tail and external and depth == 1 and priority >= 3:
+        priority = max(priority, 5)
+    if not tail and dr.physician(label) and (dr.HIRING.search(end) or "/doctor/" in end):
+        priority = 6
+    if tail and dr.physician(end):
+        priority = max(priority, 5)
+    if priority == 5 and dr.physician(dr.norm(label)):
+        priority = 6
+    if re.search(r"問診票|人間ドック|健診申込|questionnaire|/departments?/|/rehabilitation/", end, re.I) and not dr.physician(label):
+        priority = 1
+    return priority, int(external), -depth
+
+
+def assess(f, u, units, external, direct=False, body=""):
     """Local workplace evidence only. An organization directory cannot bind a job."""
     quote = next(
         (
@@ -185,6 +326,12 @@ def assess(f, u, units, external):
         quote = next(iter(signal({"units": units})["doctor_role_quotes"]), "")
     if not quote:
         return "navigation", "", ""
+    if external:
+        evidence = new_evidence(f, units, direct, body)
+        if evidence:
+            return "doctor_body", quote, evidence
+        if any(re.match(r"^(施設名|採用施設)\s*[:|]", dr.norm(x["text"])) for x in units):
+            return "organization_only", quote, ""
     places = []
     for i, x in enumerate(units):
         s = dr.norm(x.get("text"))
@@ -263,10 +410,11 @@ def explore(f, routes, api, denied, deadline, out):
         docs[u] = docs[dest] = doc
         return doc
 
+    reached = set()
+
     def run():
         start = get(root, canonical(root, root))
-        ev = identity_evidence(f, start["body"])
-        if not (ev["name"] and ev["supported"]):
+        if not verified_home(f, start["body"]):
             for v, l in [
                 (v, l)
                 for v, l in start["links"]
@@ -274,8 +422,7 @@ def explore(f, routes, api, denied, deadline, out):
                 and scope(root, v, "html", l)
                 and kind_of(v) == "html"
             ][:2]:
-                ev = identity_evidence(f, get(root, v)["body"])
-                if ev["name"] and ev["supported"]:
+                if verified_home(f, get(root, v)["body"]):
                     break
             else:
                 raise live.Deferred("fresh_identity_review")
@@ -297,6 +444,8 @@ def explore(f, routes, api, denied, deadline, out):
             if (base, u, tuple(tail)) in seen:
                 continue
             seen.add((base, u, tuple(tail)))
+            if (tail and tail[-1] in reached) or (not tail and u in reached):
+                continue
             try:
                 doc = get(base, u)
             except live.Deferred as exc:
@@ -315,7 +464,15 @@ def explore(f, routes, api, denied, deadline, out):
                 else:
                     event(u, "changed_source_review")
                 continue
-            status, quote, workplace = assess(f, doc["url"], doc["units"], base != root)
+            reached.update((u, doc["url"]))
+            status, quote, workplace = assess(
+                f, doc["url"], doc["units"], base != root,
+                live.host(prev["url"]) == live.host(root), doc["body"]
+            )
+            if status == "navigation" and base != root and kind_of(u) == "html":
+                job = main_office_job(f, doc["url"], label, doc["units"], doc["body"])
+                if job:
+                    status, (quote, workplace) = "doctor_body", job
             if (
                 kind_of(u) == "pdf"
                 and base != root
@@ -350,10 +507,14 @@ def explore(f, routes, api, denied, deadline, out):
             if v != u:
                 continue
             priority = rank(u, l, inside or bool(dr.HIRING.search(dr.location(prev["url"]))))
+            if inside and not cross and kind_of(u) == "pdf" and dr.physician(l) and eligible(u, l) and not OTHER.search(l):
+                priority = 5
             if len(steps) > 1:
                 if cross or kind_of(u) != "html":
                     continue
                 priority = 4
+            if cross and not rank(u, l, False):
+                continue
             if not priority and cross:
                 priority = rank(u, l, False)
             if not priority:
@@ -362,6 +523,8 @@ def explore(f, routes, api, denied, deadline, out):
                 if base != root or not allowed_root(u, l) or MOVE.search(l):
                     continue
                 target = u
+                if tracking_entry(u, l):
+                    approved[target, u] = "campaign"
             else:
                 if not scope(base, u, kind_of(u), l):
                     exception = document_exception(base, u, l) if inside else ""
@@ -374,7 +537,7 @@ def explore(f, routes, api, denied, deadline, out):
             if live.host(u) in denied or "%25" in u.lower():
                 continue
             key = (target, u, tuple(steps[1:]))
-            score = (priority, int(target != root), -len(chain))
+            score = route_score(priority, u, l, target != root, len(chain), steps[1:])
             if key not in queue or queue[key][0] < score:
                 queue[key] = (score, target, prev, l, steps[1:], chain)
             return
@@ -438,7 +601,7 @@ def combine(out, baseline, facilities, events):
     write(out / "muse_review_urls.csv", rows, FIELDS)
 
 
-def run(checkpoint, baseline, out, online=False):
+def run(checkpoint, baseline, out, online=False, prior=None):
     if online:
         require(os.getenv("V46_FREE_CONFIRMED") == "yes", "free quota required")
     out = Path(out)
@@ -460,6 +623,21 @@ def run(checkpoint, baseline, out, online=False):
         ),
         "invalid baseline",
     )
+    inventory = plans
+    prior_denied = set()
+    if prior:
+        before = json.loads((Path(prior) / "audit.json").read_text(encoding="utf8"))
+        require(before["published"] is False and len(fs) == 200, "invalid prior run")
+        with Archive(baseline) as z:
+            diagnostics = read(z, "diagnostics.csv")
+            replay = json.loads(z.read("replay.json"))
+        require(replay["audit_sha256"] == digest((Path(prior) / "audit.json").read_bytes()), "audit drift")
+        recovered = {x["facility_id"] for x in old if x["scope"] == "external_workplace_review"}
+        plans = focus_routes(plans, before, recovered, diagnostics)
+        for fid, trace in before["traces"].items():
+            stopped = any(e["facility_id"] == fid and STOP.search(e["result"]) for e in before["events"])
+            prior_denied.update(live.host(t["url"]) for t in trace
+                                if stopped or t["status"] in (401,403,429))
     migrations = [
         dict(
             facility_id=fid,
@@ -477,12 +655,12 @@ def run(checkpoint, baseline, out, online=False):
     for fid, r in records.items():
         reason = r["result"]["reason"]
         f = r["facility"]
-        rows = [a for a in plans[fid] if a["route"].endswith("_manual")]
+        rows = [a for a in inventory.get(fid, []) if a["route"].endswith("_manual")]
         if reason and reason not in SAFE_REASONS:
             rows.append({"route": "check_official_directory" if re.search(
                 "gaierror|404|^redirect_scope_review", reason) else "policy_or_identity_review",
                 "chain": [f["website"]]})
-        if not plans[fid] and not rows and fid not in covered:
+        if not inventory.get(fid) and not rows and fid not in covered:
             rows.append({"route": "no_verified_route", "chain": [f["website"]]})
         for route, target in sorted({(a["route"], a["chain"][-1]) for a in rows}):
             manual.append(dict(facility_id=fid, name=f["name"], website=f["website"],
@@ -505,6 +683,7 @@ def run(checkpoint, baseline, out, online=False):
         # The only allowed database write is the existing safety deny list.
         api = guarded_api(discover.api)
         denied = clinic.denied_hosts(api)
+        denied.update(prior_denied)
         denied.update(
             live.host(r["facility"]["website"])
             for r in records.values()
@@ -518,7 +697,7 @@ def run(checkpoint, baseline, out, online=False):
             if t["status"] in (401, 403, 429)
         )
         discover.UA = "MediscopePilot/1.6"
-        deadline = time.monotonic() + 35 * 60
+        deadline = time.monotonic() + (12 if prior else 35) * 60
 
         def order(item):
             fid, rs = item
@@ -575,5 +754,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     for name in ("checkpoint", "baseline", "out"):
         parser.add_argument("--" + name, required=True)
+    parser.add_argument("--prior")
     parser.add_argument("--online", action="store_true")
     run(**vars(parser.parse_args()))
