@@ -1,0 +1,74 @@
+import fs from "node:fs";
+import {spawn} from "node:child_process";
+import path from "node:path";
+import {createHash} from "node:crypto";
+const [root,fixturePath]=process.argv.slice(2);
+const fixture=JSON.parse(fs.readFileSync(fixturePath,"utf8"));
+const base="https://fwhzstchvkkjhqiyyfpj.supabase.co";
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
+const html=fs.readFileSync(path.join(root,"index.html"),"utf8");
+const app=fs.readFileSync(path.join(root,"app.js"),"utf8");
+assert(html.includes('id="versionLabel"')&&html.includes('>5.0</span>'),"wrong HTML version");
+assert(html.includes('<script id="data" type="application/json">{}</script>'),"private data in shell");
+for(const id of ["stationFind","stationSelect","stationRadius","entityName","partMin","fullMin","candidateStaff","exportCsv"]){
+ assert(html.includes('id="'+id+'"')&&app.includes('"'+id+'"'),"missing control "+id);
+}
+assert(fixture.manifest.metadata.version==="5.0"&&fixture.manifest.metadata.facilities===25997&&fixture.manifest.metadata.stations.length===2422&&fixture.chunks.length===52,"active snapshot not V5.0");
+const http=spawn("python3",["-m","http.server","8765","--bind","127.0.0.1","--directory",root],{stdio:"ignore"});
+const chrome=spawn(process.env.CHROME,["--headless","--no-sandbox","--disable-dev-shm-usage","--no-first-run","--disable-background-networking","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader","--remote-debugging-port=9222","--user-data-dir="+process.env.RUNNER_TEMP+"/v50-audit-chrome","about:blank"],{stdio:"ignore"});
+let ws;
+try{
+ let target;
+ for(let i=0;i<40;i++){try{target=(await (await fetch("http://127.0.0.1:9222/json/list")).json()).find(t=>t.type==="page");if(target)break}catch{}await sleep(250)}
+ assert(target,"Chrome unavailable");
+ ws=new WebSocket(target.webSocketDebuggerUrl);
+ await new Promise((resolve,reject)=>{ws.addEventListener("open",resolve,{once:true});ws.addEventListener("error",reject,{once:true})});
+ let id=0;const pending=new Map();
+ ws.addEventListener("message",e=>{const m=JSON.parse(e.data);if(pending.has(m.id)){const [resolve,reject]=pending.get(m.id);pending.delete(m.id);m.error?reject(Error(m.error.message)):resolve(m.result)}});
+ const call=(method,params={})=>new Promise((resolve,reject)=>{const n=++id;pending.set(n,[resolve,reject]);ws.send(JSON.stringify({id:n,method,params}))});
+ const evaluate=async expression=>{const r=await call("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error("browser evaluation failed");return r.result?.value};
+ const inject="("+function(fixture,base){
+   const real=window.fetch.bind(window);
+   window.fetch=async function(input,options){
+     const u=new URL(typeof input==="string"?input:input.url,location.href);
+     if(u.origin!==base)return real(input,options);
+     let result;
+     if(u.pathname==="/auth/v1/token"){
+       const body=JSON.parse(options.body);
+       if(body.email!=="audit_test@mediscope.invalid"||body.password!=="audit-fixture-only")throw Error("unexpected test login");
+       result={access_token:"local-audit-token"};
+     }else if(u.pathname==="/rest/v1/trial_members_v10")result=[{enabled:true}];
+     else if(u.pathname==="/rest/v1/trial_manifest_v10")result=[fixture.manifest];
+     else if(u.pathname==="/rest/v1/trial_chunks_v10"){
+       const n=Number(u.searchParams.get("part").slice(3));
+       if(u.searchParams.get("snapshot_id")!=="eq."+fixture.manifest.snapshot_id||!fixture.chunks[n])throw Error("invalid test chunk");
+       result=[fixture.chunks[n]];
+     }else if(u.pathname==="/auth/v1/logout")result={};
+     else throw Error("unexpected test endpoint");
+     return new Response(JSON.stringify(result),{status:200,headers:{"Content-Type":"application/json"}});
+   };
+ }.toString()+")("+JSON.stringify(fixture)+","+JSON.stringify(base)+");";
+ await call("Page.addScriptToEvaluateOnNewDocument",{source:inject});
+ for(const [width,height] of [[1440,900],[390,844]]){
+   await call("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:width<500});
+   const url="http://127.0.0.1:8765/index.html?selftest=1&v50=1&mobile="+(width<500?1:0)+"&audit="+width;
+   await call("Page.navigate",{url});
+   let ready=false;
+   for(let i=0;i<100;i++){ready=await evaluate("location.href==="+JSON.stringify(url)+" && document.readyState==='complete' && !!document.getElementById('loginSubmit')");if(ready)break;await sleep(200)}
+   assert(ready,"public shell did not load");
+   assert(await evaluate("document.body.classList.contains('locked') && document.getElementById('data').textContent==='{}' && !document.querySelector('script[src=\"app.js\"]')"),"data exposed before login");
+   await evaluate("document.getElementById('loginId').value='audit_test';document.getElementById('loginPassword').value='audit-fixture-only';document.getElementById('loginForm').requestSubmit();true");
+   let verdict="";
+   for(let i=0;i<240;i++){
+     verdict=await evaluate("Array.from(document.body.children).filter(e=>e.tagName==='DIV').map(e=>e.textContent).find(t=>t.startsWith('MEDISCOPE_BROWSER_TEST_FAIL')) || (Array.from(document.body.children).some(e=>e.textContent==='MEDISCOPE_V50_BROWSER_TEST_PASS')&&Array.from(document.body.children).some(e=>e.textContent==='MEDISCOPE_BROWSER_TEST_PASS')?'PASS':'')");
+     if(verdict)break;await sleep(500);
+   }
+   assert(verdict==="PASS","public shell integration "+width+"px: "+(verdict||"timeout"));
+   assert(await evaluate("document.getElementById('versionLabel').textContent==='5.0' && document.getElementById('loginPanel').hidden && !document.body.classList.contains('locked') && stationRows.length===2422 && filtered.length===25997"),"login/version/filter mismatch");
+   console.log("ACTUAL_ARTIFACT_LOGIN_FILTER_PASS",width,height);
+ }
+ for(const name of ["index.html","app.js","trial_auth.js","simple_map.js"]){
+   console.log("ASSET_SHA256",name,createHash("sha256").update(fs.readFileSync(path.join(root,name))).digest("hex"));
+ }
+}finally{if(ws)ws.close();chrome.kill();http.kill()}
