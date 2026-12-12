@@ -1,0 +1,149 @@
+{
+  "scope": "JCHO one metropolitan area plus partial NHO reviewed subset; directory evidence only, not auto approval or recruitment data",
+  "members": [
+    {
+      "organization_id": "jcho",
+      "name": "さいたま北部医療センター",
+      "address": "埼玉県さいたま市北区宮原町1-851",
+      "official_root": "https://saitamahokubu.jcho.go.jp/",
+      "source_url": "https://www.jcho.go.jp/facility/%E7%97%85%E9%99%A2/",
+      "reviewed_at": "2026-12-12"
+    },
+    {
+      "organization_id": "jcho",
+      "name": "埼玉メディカルセンター",
+      "address": "埼玉県さいたま市浦和区北浦和4-9-3",
+      "official_root": "https://saitama.jcho.go.jp/",
+      "source_url": "https://www.jcho.go.jp/facility/%E7%97%85%E9%99%A2/",
+      "reviewed_at": "2026-12-12"
+    },
+    {
+      "organization_id": "jcho",
+      "name": "千葉病院",
+      "address": "千葉県千葉市中央区仁戸名町682",
+      "official_root": "https://chiba.jcho.go.jp/",
+      "source_url": "https://www.jcho.go.jp/facility/%E7%97%85%E9%99%A2/",
+      "reviewed_at": "2026-12-12"
+    },
+    {
+      "organization_id": "jcho",
+      "name": "船橋中央病院",
+      "address": "千葉県船橋市海神6-13-10",
+      "official_root": "https://funabashi.jcho.go.jp/",
+      "source_url": "https://www.jcho.go.jp/facility/%E7%97%85%E9%99%A2/",
+      "reviewed_at": "2026-12-12"
+    },
+    {
+      "organization_id": "jcho",
+      "name": "東京高輪病院",
+      "address": "東京都港区高輪3-10-11",
+      "official_root": "https://takanawa.jcho.go.jp/",
+      "source_url": "https://www.jcho.go.jp/facility/%E7%97%85%E9%99%A2/",
+      "reviewed_at": "2026-12-12"
+    },
+    {
+      "organization_id": "jcho",
+      "name": "東京新宿メディカルセンター",
+      "address": "東京都新宿区津久戸町5-1",
+      "official_root": "https://shinjuku.jcho.go.jp/",
+      "source_url": "https://www.jcho.go.jp/facility/%E7%97%85%E9%99%A2/",
+      "reviewed_at": "2026-12-12"
+    },
+    {
+      "organization_id": "jcho",
+      "name": "東京山手メディカルセンター",
+      "address": "東京都新宿区百人町3-22-1",
+      "official_root": "https://yamate.jcho.go.jp/",
+      "source_url": "https://www.jcho.go.jp/facility/%E7%97%85%E9%99%A2/",
+      "reviewed_at": "2026-12-12"
+    },
+    {
+      "organization_id": "jcho",
+      "name": "東京城東病院",
+      "address": "東京都江東区亀戸9-13-1",
+      "official_root": "https://joto.jcho.go.jp/",
+      "source_url": "https://www.jcho.go.jp/facility/%E7%97%85%E9%99%A2/",
+      "reviewed_at": "2026-12-12"
+    },
+    {
+      "organization_id": "jcho",
+      "name": "東京蒲田医療センター",
+      "address": "東京都大田区南蒲田2-19-2",
+      "official_root": "https://kamata.jcho.go.jp/",
+      "source_url": "https://www.jcho.go.jp/facility/%E7%97%85%E9%99%A2/",
+      "reviewed_at": "2026-12-12"
+    },
+    {
+      "organization_id": "jcho",
+      "name": "横浜中央病院",
+      "address": "神奈川県横浜市中区山下町268",
+      "official_root": "https://yokohama.jcho.go.jp/",
+      "source_url": "https://www.jcho.go.jp/facility/%E7%97%85%E9%99%A2/",
+      "reviewed_at": "2026-12-12"
+    },
+    {
+      "organization_id": "jcho",
+      "name": "横浜保土ケ谷中央病院",
+      "address": "神奈川県横浜市保土ヶ谷区釜台町43-1",
+      "official_root": "https://hodogaya.jcho.go.jp/",
+      "source_url": "https://www.jcho.go.jp/facility/%E7%97%85%E9%99%A2/",
+      "reviewed_at": "2026-12-12"
+    },
+    {
+      "organization_id": "jcho",
+      "name": "相模野病院",
+      "address": "神奈川県相模原市中央区淵野辺1-2-30",
+      "official_root": "https://sagamino.jcho.go.jp/",
+      "source_url": "https://www.jcho.go.jp/facility/%E7%97%85%E9%99%A2/",
+      "reviewed_at": "2026-12-12"
+    },
+    {
+      "organization_id": "jcho",
+      "name": "湯河原病院",
+      "address": "神奈川県足柄下郡湯河原町中央2-21-6",
+      "official_root": "https://yugawara.jcho.go.jp/",
+      "source_url": "https://www.jcho.go.jp/facility/%E7%97%85%E9%99%A2/",
+      "reviewed_at": "2026-12-12"
+    },
+    {
+      "organization_id": "nho",
+      "name": "下志津病院",
+      "address": "千葉県四街道市鹿渡934-5",
+      "official_root": "https://shimoshizu.hosp.go.jp/",
+      "source_url": "https://kanshin.hosp.go.jp/hospitals/",
+      "reviewed_at": "2026-12-12"
+    },
+    {
+      "organization_id": "nho",
+      "name": "横浜医療センター",
+      "address": "神奈川県横浜市戸塚区原宿3-60-2",
+      "official_root": "https://yokohama.hosp.go.jp/",
+      "source_url": "https://kanshin.hosp.go.jp/hospitals/",
+      "reviewed_at": "2026-12-12"
+    },
+    {
+      "organization_id": "nho",
+      "name": "西埼玉中央病院",
+      "address": "埼玉県所沢市若狭2-1671",
+      "official_root": "https://nishisaitamachuo.hosp.go.jp/",
+      "source_url": "https://kanshin.hosp.go.jp/hospitals/",
+      "reviewed_at": "2026-12-12"
+    },
+    {
+      "organization_id": "nho",
+      "name": "東埼玉病院",
+      "address": "埼玉県蓮田市黒浜4147",
+      "official_root": "https://higashisaitama.hosp.go.jp/",
+      "source_url": "https://kanshin.hosp.go.jp/hospitals/",
+      "reviewed_at": "2026-12-12"
+    },
+    {
+      "organization_id": "nho",
+      "name": "千葉医療センター",
+      "address": "千葉県千葉市中央区椿森4-1-2",
+      "official_root": "https://chiba.hosp.go.jp/",
+      "source_url": "https://kanshin.hosp.go.jp/hospitals/",
+      "reviewed_at": "2026-12-12"
+    }
+  ]
+}
