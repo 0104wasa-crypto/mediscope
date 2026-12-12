@@ -73,3 +73,5 @@ grant select on public.recruitment_sources_due_v49 to service_role;
 comment on table public.recruitment_sources_v49 is 'Private source inventory. Verified page is not a verified current vacancy. No automatic approval from import.';
 comment on table public.recruitment_source_evidence_v49 is 'Append-only evidence with provenance. Review candidates are not confirmed recruitment or vacancy.';
 comment on view public.recruitment_sources_due_v49 is 'Dry-run worklist; crawler must recheck current robots, terms, network scope and denial registry before requests.';
+
+alter table public.recruitment_sources_v49 add constraint recruitment_sources_v49_approval_expiry_present check (policy_state<>'approved' or policy_expires_at is not null);
