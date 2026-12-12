@@ -303,13 +303,23 @@ function setupMap(){
  if(typeof L==="undefined"){$("map").append(el("p","地図ライブラリを読み込めません。施設一覧は利用できます。","fallback"));$("fit").disabled=true;$("tiles").disabled=true;return}
  map=L.map("map",{preferCanvas:true,minZoom:6,maxZoom:18,zoomControl:true}).setView([35.70,139.72],9);
  layer=L.layerGroup().addTo(map);
- tiles=L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png",{minZoom:6,maxZoom:18,maxNativeZoom:18,noWrap:true,attribution:'<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener noreferrer">地理院タイル</a>'});
- if(tilesOn)tiles.addTo(map);
+ // The public V5.0 shell restores the original V1.2 minimal vector basemap.
+ // Private legacy previews without vector assets retain a pale GSI fallback.
+ if(window.MediscopeSimpleMap){
+   try{tiles=window.MediscopeSimpleMap.create()}
+   catch(e){tiles=null;tilesOn=false}
+ }else if(!document.getElementById("loginPanel")){
+   tiles=L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png",{minZoom:6,maxZoom:18,maxNativeZoom:18,noWrap:true,attribution:'<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener noreferrer">地理院タイル</a>'});
+ }
+ if(tilesOn&&tiles)try{tiles.addTo(map)}catch(e){if(map.hasLayer(tiles))try{map.removeLayer(tiles)}catch{};tilesOn=false}
+ if(!tiles)tilesOn=false;
+ $("tiles").disabled=!tiles;
  $("tiles").textContent=tilesOn?"背景地図 OFF":"背景地図 ON";
+ if(!tiles)$("tiles").title="背景地図を利用できません。施設検索とCSVは利用できます。";
  map.on("moveend zoomend",()=>{drawMap();if($("viewport").checked){pageNo=0;renderList()}});
 }
 $("reset").addEventListener("click",reset);$("fit").addEventListener("click",fit);
- $("tiles").addEventListener("click",()=>{if(!map)return;tilesOn=!tilesOn;if(tilesOn)tiles.addTo(map);else map.removeLayer(tiles);$("tiles").textContent=tilesOn?"背景地図 OFF":"背景地図 ON"});
+ $("tiles").addEventListener("click",()=>{if(!map||!tiles)return;tilesOn=!tilesOn;try{if(tilesOn)tiles.addTo(map);else map.removeLayer(tiles)}catch(e){if(map.hasLayer(tiles))try{map.removeLayer(tiles)}catch{};tilesOn=false}$("tiles").textContent=tilesOn?"背景地図 OFF":"背景地図 ON"});
 $("prev").addEventListener("click",()=>{pageNo--;renderList()});$("next").addEventListener("click",()=>{pageNo++;renderList()});
 $("viewport").addEventListener("change",()=>{pageNo=0;renderList()});$("sort").addEventListener("change",()=>{pageNo=0;renderList()});
 $("clearCluster").addEventListener("click",()=>{clusterIDs=null;pageNo=0;renderList()});$("closeDetail").addEventListener("click",closeDetail);
