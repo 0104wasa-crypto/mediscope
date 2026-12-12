@@ -85,7 +85,7 @@ jobs:
           CHROME="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
           "$CHROME" --headless --no-sandbox --disable-dev-shm-usage --no-first-run --disable-background-networking --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --remote-debugging-port=9222 --user-data-dir="$RUNNER_TEMP/v50_map_chrome" about:blank >/tmp/v50-map-chrome.log 2>&1 &
           CHROME_PID=$!
-          trap 'kill "$CHROME_PID" "$HTTP_PID" 2>/dev/null || true; rm -rf "$RUNNER_TEMP/v50_map_smoke" "$RUNNER_TEMP/v50_map_chrome"' EXIT
+          trap 'kill "$CHROME_PID" "$HTTP_PID" 2>/dev/null || true; wait "$CHROME_PID" "$HTTP_PID" 2>/dev/null || true; rm -rf "$RUNNER_TEMP/v50_map_smoke" "$RUNNER_TEMP/v50_map_chrome" || true' EXIT
           node --input-type=module - <<'JS'
           const sleep=ms=>new Promise(r=>setTimeout(r,ms));
           let target;
