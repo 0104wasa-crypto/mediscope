@@ -2,10 +2,11 @@
 Only the shell is suitable for public hosting. Never put a preview snapshot
 or service-role key in web_public. No scheduled data refresh.
 """
-import argparse,base64,gzip,hashlib,json,os,shutil,uuid
+import argparse,base64,gzip,hashlib,io,json,os,shutil,tarfile,uuid
 from pathlib import Path
 from datetime import datetime,timezone
 from urllib.request import urlopen
+from urllib.parse import quote, urlsplit
 import map_export as m
 import discover
 
@@ -45,8 +46,10 @@ def publish(api,data=None):
 
 def shell(template):
     if template.count("__MEDISCOPE_DATA__")!=1: raise RuntimeError("unexpected map template")
-    template=template.replace("0.9.1</span>","1.0.1</span>").replace("非公開プレビュー","招待制トライアル")
-    template=template.replace("connect-src 'none'","connect-src "+BASE)
+    template=template.replace("0.9.1</span>","5.0</span>").replace("非公開プレビュー","招待制トライアル")
+    template=template.replace("connect-src 'none'","connect-src "+BASE+" https://tiles.openfreemap.org; worker-src blob: 'self'").replace("img-src 'self' file: data: https://cyberjapandata.gsi.go.jp","img-src 'self' file: data: blob:")
+    template=template.replace('<link rel="stylesheet" href="leaflet.css">','<link rel="stylesheet" href="leaflet.css"><link rel="stylesheet" href="maplibre-gl.css">')
+    template=template.replace('<script src="leaflet.js"></script>','<script src="leaflet.js"></script><script src="maplibre-gl.js"></script><script src="leaflet-maplibre-gl.js"></script><script src="simple_map.js"></script>')
     template=template.replace("<body>","<body class=\"locked\">")
     template=template.replace("</style>", """
 .locked header,.locked main,.locked .mobile-nav,.locked #detail{display:none!important}
@@ -61,6 +64,41 @@ def shell(template):
     template=template.replace("__MEDISCOPE_DATA__","{}").replace('<script src="app.js"></script>','<script src="trial_config.js"></script><script src="trial_auth.js"></script>')
     return template
 
+def npm_assets(out, package, version, files, license_name):
+    # Exact release; verify the tarball against npm's published integrity.
+    registry="https://registry.npmjs.org/"
+    with urlopen(registry+quote(package,safe="")+"/"+version,timeout=35) as response:
+        meta=json.load(response)
+    if meta.get("name")!=package or meta.get("version")!=version: raise RuntimeError("unexpected package release")
+    tar_url=meta["dist"]["tarball"]
+    if urlsplit(tar_url).scheme!="https" or urlsplit(tar_url).netloc!="registry.npmjs.org": raise RuntimeError("unexpected npm origin")
+    with urlopen(tar_url,timeout=60) as response: raw=response.read(40000001)
+    if len(raw)>40000000: raise RuntimeError("oversized npm tarball")
+    expected=meta["dist"]["integrity"]
+    digest="sha512-"+base64.b64encode(hashlib.sha512(raw).digest()).decode()
+    if expected!=digest: raise RuntimeError("npm integrity mismatch")
+    with tarfile.open(fileobj=io.BytesIO(raw),mode="r:gz") as tar:
+        for candidates,target in files:
+            names=set(tar.getnames())
+            member=next((p for p in candidates if p in names),None)
+            if not member: raise RuntimeError("required npm asset missing "+target)
+            info=tar.getmember(member)
+            if not info.isfile() or info.size>20000000: raise RuntimeError("invalid npm asset "+target)
+            (out/target).write_bytes(tar.extractfile(info).read())
+        names=set(tar.getnames())
+        member=next((p for p in ("package/LICENSE","package/LICENSE.txt","package/LICENSE.md","package/license","package/license.txt") if p in names),None)
+        if not member: raise RuntimeError("npm license missing "+package)
+        (out/license_name).write_bytes(tar.extractfile(member).read())
+
+def build_vector_assets(out):
+    npm_assets(out,"maplibre-gl","5.24.1",[
+        (["package/dist/maplibre-gl.js"],"maplibre-gl.js"),
+        (["package/dist/maplibre-gl.css"],"maplibre-gl.css")
+    ],"MAPLIBRE-LICENSE.txt")
+    npm_assets(out,"@maplibre/maplibre-gl-leaflet","0.1.3",[
+        (["package/leaflet-maplibre-gl.js","package/dist/leaflet-maplibre-gl.js"],"leaflet-maplibre-gl.js")
+    ],"LEAFLET-MAPLIBRE-LICENSE.txt")
+
 def build_shell(out):
     out=Path(out);out.mkdir(parents=True,exist_ok=True)
     if any(out.iterdir()): raise RuntimeError("web shell output must be empty")
@@ -69,9 +107,10 @@ def build_shell(out):
         if base64.b64encode(hashlib.sha256(raw).digest()).decode()!=digest: raise RuntimeError("dependency integrity mismatch")
         (out/name).write_bytes(raw)
     with urlopen("https://unpkg.com/leaflet@1.9.4/LICENSE",timeout=30) as response: (out/"LEAFLET-LICENSE.txt").write_bytes(response.read(100000))
+    build_vector_assets(out)
     html=shell((ROOT/"map_ui/index.html").read_text(encoding="utf-8"))
     (out/"index.html").write_text(html,encoding="utf-8")
-    for src in ("map_ui/app.js","web_trial/trial_config.js","web_trial/trial_auth.js"):
+    for src in ("map_ui/app.js","web_trial/trial_config.js","web_trial/trial_auth.js","web_trial/simple_map.js"):
         shutil.copyfile(ROOT/src,out/Path(src).name)
     (out/"_headers").write_text("/*\n  X-Robots-Tag: noindex, nofollow\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  X-Frame-Options: DENY\n  Cache-Control: no-store\n",encoding="utf-8")
     (out/"robots.txt").write_text("User-agent: *\nDisallow: /\n",encoding="utf-8")
