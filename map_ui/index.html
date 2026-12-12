@@ -59,8 +59,26 @@ button:disabled{box-shadow:none}
 .mobile-nav button[aria-pressed=true]{background:#dcefee;border:1px solid #94bebc;color:#075e61;box-shadow:inset 0 1px 0 #fff}
 @supports(backdrop-filter:blur(12px)){.mobile-nav{background:#f7fafad9;backdrop-filter:blur(12px)}}
 @media(prefers-reduced-motion:reduce){button{transition:none!important}button:not(:disabled):active{transform:none}}
+
+/* V5.0: quiet glass-inspired controls, readable content on opaque surfaces. */
+:root{--line:#dbe5e7;--ink:#17333a}
+header{background:#fbfdfd}
+.filters section{padding:14px 0 16px}
+.filters input[type=search],.filters select:not([multiple]),.results select{border-radius:12px;min-height:40px;margin:3px 0 7px;background:#f8fafb}
+.filters label:has(input[type=checkbox]){cursor:pointer}
+.choices label,.specialty-picker label{border-radius:9px;padding:6px 8px}
+.choices label:has(input:checked),.specialty-picker label:has(input:checked){background:#e6f3f1;color:#075e61}
+.row-tags span{border-radius:999px;padding:4px 8px;max-width:100%;overflow-wrap:anywhere}
+.result-row{border-radius:14px}
+#exportCsv{min-height:44px}
+@media(max-width:760px){
+.filters input[type=search],.filters select:not([multiple]),.results select{min-height:44px}
+.choices label{padding:6px;min-width:0;overflow-wrap:anywhere}
+.mobile-actions{background:#f8fafaf2}
+@supports(backdrop-filter:blur(12px)){.mobile-actions{background:#f8fafad9;backdrop-filter:blur(12px)}}
+}
 </style></head><body>
-<header><div><h1>Mediscope <span style="color:#087e82;font-size:12px">0.9.1</span></h1><div class="sub">医療機関・採用情報検索｜一都三県</div></div><div><span class="tag">非公開プレビュー</span> <span id="snapshot" class="sub"></span></div></header>
+<header><div><h1>Mediscope <span id="versionLabel" style="color:#087e82;font-size:12px">0.9.1</span></h1><div class="sub">医療機関・採用情報検索｜一都三県</div></div><div><span class="tag">非公開プレビュー</span> <span id="snapshot" class="sub"></span></div></header>
 <nav class="mobile-nav" aria-label="表示切り替え"><button id="tabFilters" type="button" aria-pressed="false">絞り込み</button><button id="tabMap" type="button" aria-pressed="true">地図</button><button id="tabResults" type="button" aria-pressed="false">一覧</button></nav><main><aside class="filters" aria-label="検索条件"><div class="stats"><h2>絞り込み</h2><button id="reset">リセット</button></div>
 <section><label class="form-title" for="keyword">施設名・住所</label><input type="search" id="keyword" placeholder="例：川崎市、クリニック"></section>
 <section><label class="form-title" for="entityName">運営法人名</label><input type="search" id="entityName" placeholder="法人名を入力"><label><input type="checkbox" id="unknownEntity" checked> 法人名未確認も含める</label><p class="sub" id="entityDataNote"></p></section>
