@@ -27,7 +27,7 @@ def make_chunks(data,snapshot_id,size=500):
 
 def publish(api,data=None):
     if data is None: data=m.collect(api)
-    data["meta"]["version"]="1.0"
+    data["meta"]["version"]="5.0" if data["meta"].get("staff_data_loaded") and data["meta"].get("stations") else "1.0"
     snapshot_id=str(uuid.uuid4())
     chunks=make_chunks(data,snapshot_id)
     for c in chunks:
