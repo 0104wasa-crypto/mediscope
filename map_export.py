@@ -1,5 +1,5 @@
 """Build a private portable map snapshot. Read-only API; never export secrets."""
-import argparse,base64,hashlib,json,shutil,re,unicodedata
+import argparse,base64,hashlib,json,shutil,re,unicodedata,os
 from datetime import datetime,timezone
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -86,6 +86,16 @@ def collect(api):
     coords=sum(bool(f["coordinate_valid"]) and isinstance(f["latitude"],(int,float)) and isinstance(f["longitude"],(int,float)) and -90<=f["latitude"]<=90 and -180<=f["longitude"]<=180 for f in facilities)
     if coords!=25330: raise RuntimeError("coordinate coverage mismatch")
     meta=dict(version="0.9.1",generated_at=datetime.now(timezone.utc).isoformat(),facilities=len(facilities),coordinates=coords,links=links,job_blocks=jobs,manual_leads=leads,unsafe_urls_excluded=unsafe)
+    # Explicit opt-in for authorized private exports; never public shell data.
+    if os.environ.get("MEDISCOPE_INCLUDE_V49")=="1":
+        count=0
+        for f in facilities: f["source_inventory"]=[]
+        for r in read_all(api,"recruitment_sources_v49","facility_id,url,source_state,policy_state,last_seen_at,reviewed_at","facility_id,url"):
+            f=byid.get(r["facility_id"])
+            if f is None or r["source_state"]=="excluded" or not safe_url(r["url"]): continue
+            f["source_inventory"].append({k:r.get(k) for k in ("url","source_state","policy_state","last_seen_at","reviewed_at")})
+            count+=1
+        meta["source_inventory_count"]=count
     return enrich(dict(meta=meta,facilities=facilities))
 
 def json_script(value):
