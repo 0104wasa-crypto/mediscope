@@ -33,7 +33,11 @@
  function create(){
    if(!window.maplibregl||typeof window.L?.maplibreGL!=="function")throw Error("vector map unavailable");
    // Use Leaflet as the interaction/marker layer. MapLibre only renders the basemap.
-   return L.maplibreGL({style:JSON.parse(JSON.stringify(style)),attribution,pane:"tilePane",interactive:false,localIdeographFontFamily:"sans-serif",renderWorldCopies:false});
+   const base=L.maplibreGL({style:JSON.parse(JSON.stringify(style)),pane:"tilePane",interactive:false,localIdeographFontFamily:"sans-serif",renderWorldCopies:false,attributionControl:false});
+   // Leaflet reads getAttribution() on layeradd/layerremove. The bridge's
+   // attribution option alone does not reliably implement that method.
+   base.getAttribution=()=>attribution;
+   return base;
  }
  window.MediscopeSimpleMap=Object.freeze({style,create,attribution});
 })();
