@@ -1,0 +1,21 @@
+-- Idempotent legacy seed: no promotions; only exact query-free links with candidate/history labels.
+with eligible as (
+ select l.*,f.facility_id as matched_id from public.recruitment_links_v086 l join public.facilities f using(facility_id)
+ where l.page_status in ('live_positive_candidate','needs_review','historical_or_closed','active_candidate')
+ and l.url ~ '^https?://[A-Za-z0-9.-]+(/[^[:space:]?#]*)?$'
+ and l.url !~* '%25' and position(chr(92) in l.url)=0 and octet_length(l.url)<=1800 and l.observed_at is not null
+)
+insert into public.recruitment_sources_v49(facility_id,url,first_seen_at,last_seen_at,policy_state)
+select facility_id,url,min(observed_at),max(observed_at),
+case when exists(select 1 from public.hospital_live_denied_hosts d where regexp_replace(lower(d.host),'^www\.','')=regexp_replace(lower(substring(url from '^https?://([^/]+)')),'^www\.','')) then 'blocked' else 'unreviewed' end
+from eligible group by facility_id,url
+on conflict(facility_id,url) do nothing;
+insert into public.recruitment_source_evidence_v49(facility_id,url,evidence_key,source_layer,origin_ref,observed_at,evidence_kind,evidence_url,evidence_quote,metadata)
+select l.facility_id,l.url,md5(jsonb_build_array('v086',l.facility_id,l.url,l.evidence_id,l.source_layer,l.observed_at,l.page_status,l.link_status,l.page_evidence)::text),
+coalesce(l.source_layer,'unknown'),coalesce(l.evidence_id,'legacy:no-id'),l.observed_at,
+case when l.page_status='historical_or_closed' then 'legacy_historical' when l.page_status='live_positive_candidate' and l.link_status='name_matched_observed' then 'legacy_recruitment_body' else 'legacy_candidate' end,
+l.url,left(l.page_evidence,2000),jsonb_build_object('legacy_page_status',l.page_status,'legacy_link_status',l.link_status,'legacy_table','recruitment_links_v086')
+from public.recruitment_links_v086 l join public.recruitment_sources_v49 s on s.facility_id=l.facility_id and s.url=l.url
+where l.page_status in ('live_positive_candidate','needs_review','historical_or_closed','active_candidate')
+and l.url ~ '^https?://[A-Za-z0-9.-]+(/[^[:space:]?#]*)?$' and l.observed_at is not null
+on conflict(facility_id,url,evidence_key) do nothing;
