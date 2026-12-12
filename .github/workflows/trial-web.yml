@@ -36,6 +36,33 @@ jobs:
           node --check map_ui/app.js
           python3 -m unittest discover -s tests -p 'test_trial*.py' -v
           python3 -m unittest discover -s tests -p 'test_map*.py' -v
+      - name: V5.0 private read-only full snapshot and browser checks
+        if: github.event_name == 'workflow_dispatch' && github.ref_name == 'v50-filter-first' && inputs.mode == 'build_only' && inputs.free_confirmed
+        env:
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          MEDISCOPE_V50_DB: '1'
+          MEDISCOPE_INCLUDE_V49: '1'
+        run: |
+          set -eu
+          test -n "$SUPABASE_SERVICE_ROLE_KEY"
+          python3 map_export.py --output "$RUNNER_TEMP/v50_private" >/tmp/v50-build.log
+          CHROME="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          for spec in desktop:1440,900:0 mobile:390,844:1; do
+            NAME="${spec%%:*}"
+            REST="${spec#*:}"
+            SIZE="${REST%%:*}"
+            MOBILE="${REST##*:}"
+            "$CHROME" --headless --no-sandbox --disable-dev-shm-usage --disable-gpu --no-first-run --disable-background-networking --window-size="$SIZE" --virtual-time-budget=20000 --dump-dom "file://$RUNNER_TEMP/v50_private/index.html?selftest=1&v50=1&mobile=$MOBILE" > "$RUNNER_TEMP/v50-$NAME.html" 2> "$RUNNER_TEMP/v50-$NAME.log"
+            if grep -q 'MEDISCOPE_BROWSER_TEST_FAIL' "$RUNNER_TEMP/v50-$NAME.html"; then
+              python3 -c 'import re,sys; s=open(sys.argv[1]).read(); m=re.search(r"<div>MEDISCOPE_BROWSER_TEST_FAIL ([^<]{0,160})</div>",s); print(m.group(0) if m else "V50 browser test failure")' "$RUNNER_TEMP/v50-$NAME.html"
+              exit 1
+            fi
+            grep -q '<div>MEDISCOPE_V50_BROWSER_TEST_PASS</div>' "$RUNNER_TEMP/v50-$NAME.html"
+            grep -q '<div>MEDISCOPE_BROWSER_TEST_PASS</div>' "$RUNNER_TEMP/v50-$NAME.html"
+            echo "V50_BROWSER_PASS $NAME"
+          done
+          rm -rf "$RUNNER_TEMP/v50_private" "$RUNNER_TEMP/v50-desktop.html" "$RUNNER_TEMP/v50-mobile.html" /tmp/v50-build.log
       - name: Build data-free public login shell
         run: python3 trial_web.py
       - name: Browser test of locked shell (no user credentials or dataset)
@@ -60,6 +87,9 @@ jobs:
           path: web_public/
           retention-days: 7
           if-no-files-found: error
+      - name: Block unintended deployment from V5.0 development branch
+        if: github.event_name == 'workflow_dispatch' && github.ref_name == 'v50-filter-first' && inputs.mode != 'build_only'
+        run: exit 1
       - name: Confirm remaining free allowance
         if: github.event_name == 'workflow_dispatch' && inputs.mode != 'build_only' && !inputs.free_confirmed
         run: exit 1
