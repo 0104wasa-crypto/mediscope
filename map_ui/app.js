@@ -59,7 +59,7 @@ function stationOptions(){
  $("stationDataNote").textContent=stationRows.length?"国土交通省 国土数値情報 N02（2025年度）、駅代表点からの直線距離。候補 "+nf(found.length)+"件（最大100件表示）":"駅データ未取り込み。駅距離検索は利用できません。";
  for(const id of ["stationFind","stationSelect","stationRadius","unknownDistance"])$(id).disabled=!stationRows.length;
 }
-$("entityDataNote").textContent=data.meta?.entity_data_loaded?"公的資料で施設名・住所を照合した法人名 "+nf(data.meta.entity_matched||0)+"施設（個人開設を含む）":"法人データ未取り込み。法人名検索は利用できません。";
+$("entityDataNote").textContent=data.meta?.entity_data_loaded?"公的資料の名称・住所・電話等で照合した法人等の名称 "+nf(data.meta.entity_named??data.meta.entity_matched??0)+"施設（照合候補を含む）":"法人データ未取り込み。法人名検索は利用できません。";
 $("entityName").disabled=!data.meta?.entity_data_loaded;
 $("unknownEntity").disabled=!data.meta?.entity_data_loaded;
 stationOptions();
@@ -139,18 +139,13 @@ function match(f,q){
  if(q.key&&!f._key.includes(q.key))return null;
  if(q.hasLinks&&!f.links.length&&!arr(f.source_inventory).length)return null;
  let spec="not_selected",func="not_selected",job="not_selected",entity="not_selected",distance="not_selected",staff="not_selected",km=null;
- if(q.entity){entity=["legal_entity","public_operator"].includes(f.entity_status)?(norm(f.entity_name).includes(q.entity)?(f.enrichment_confidence==="candidate"?"unknown":"match"):(f.enrichment_confidence==="candidate"?"unknown":"mismatch")):f.entity_status==="individual"?"mismatch":"unknown";if(entity==="mismatch"||(entity==="unknown"&&!q.includeUnknownEntity))return null}
+ if(q.entity){entity=["legal_entity","public_operator"].includes(f.entity_status)&&f.entity_name?(norm(f.entity_name).includes(q.entity)?(f.enrichment_confidence==="candidate"?"candidate_match":"match"):"mismatch"):f.entity_status==="individual"||f.entity_status==="individual_candidate"?"mismatch":"unknown";if(entity==="mismatch"||(entity==="unknown"&&!q.includeUnknownEntity))return null}
  const staffChecks=[[q.partMin,f.part_time_doctors],[q.fullMin,f.full_time_doctors]].filter(([want])=>want!==null&&want!==undefined);
  if(staffChecks.length){
-  if(f.enrichment_confidence==="candidate"){
-   if(!q.candidateStaff)return null;
-   // Candidate mismatch never eliminates an unverified workplace.
-   staff="unknown";
-  }else{
-   const results=staffChecks.map(([want,got])=>Number.isInteger(got)?(got>=want?"match":"mismatch"):"unknown");
-   staff=results.includes("mismatch")?"mismatch":results.includes("unknown")?"unknown":"match";
-   if(staff==="mismatch"||(staff==="unknown"&&!q.unknownStaff))return null;
-  }
+  if(f.enrichment_confidence==="candidate"&&!q.candidateStaff)return null;
+  const results=staffChecks.map(([want,got])=>Number.isInteger(got)?(got>=want?"match":"mismatch"):"unknown");
+  staff=results.includes("mismatch")?"mismatch":results.includes("unknown")?"unknown":f.enrichment_confidence==="candidate"?"candidate_match":"match";
+  if(staff==="mismatch"||(staff==="unknown"&&!q.unknownStaff))return null;
  }
  if(q.station){if(validCoord(f)){km=haversineKm(q.station.lat,q.station.lon,f.latitude,f.longitude);distance=km<=q.radius?"match":"mismatch"}else distance="unknown";if(distance==="mismatch"||(distance==="unknown"&&!q.includeUnknownDistance))return null}
  if(q.specs.length){spec=has(f.specialty_labels,q.specs)?"match":f.quality_status!=="indexed"?"unknown":"mismatch";if(spec==="mismatch"||(spec==="unknown"&&!q.includeUnknownSpec))return null}
@@ -160,7 +155,7 @@ function match(f,q){
    job=results.includes("match")?"match":results.includes("unknown")||(!f.jobs.length&&!q.recentOnly)?"unknown":"mismatch";
    if(job==="mismatch"||(job==="unknown"&&!q.unknownJob))return null;
  }
- return {f,spec,func,job,entity,distance,staff,km,station:q.station,radius:q.radius,unknown:[spec,func,job,entity,distance,staff].filter(x=>x==="unknown").length};
+ return {f,spec,func,job,entity,distance,staff,km,station:q.station,radius:q.radius,unknown:[spec,func,job,entity,distance,staff].filter(x=>x==="unknown"||x==="candidate_match").length};
 }
 function applyFilters(){
  syncTouchChoices();lastFilter=criteria();clusterIDs=null;pageNo=0;
@@ -209,7 +204,7 @@ function csvUrls(urls){return Array.from(new Set(urls.map(safeURL).filter(Boolea
 function csvValues(x){
  const f=x.f,home=f.name_matched_homepage_url||f.hospital_homepage_candidate||f.website;
  const inventory=arr(f.source_inventory),allowed=inventory.filter(r=>!["blocked","manual_only"].includes(r.policy_state));
- return [f.full_time_doctors??"",f.part_time_doctors??"",f.enrichment_confidence||"unmatched",f.enrichment_match_method||"",f.entity_source_date||"",f.entity_source_url||"",x.staff||"not_selected",csvUrls(allowed.filter(r=>r.source_state==="verified_page").map(r=>r.url)),csvUrls(allowed.filter(r=>r.source_state==="candidate").map(r=>r.url)),csvUrls(inventory.filter(r=>["blocked","manual_only"].includes(r.policy_state)).map(r=>r.url)),inventory.map(r=>r.last_seen_at).filter(Boolean).sort().at(-1)||"",f.entity_name||"",f.entity_status==="legal_entity"?"法人照合済み":f.entity_status==="individual"?"個人開設":f.entity_status==="ambiguous"?"照合候補が複数":"未確認",f.entity_source_url||"",f.entity_source_date||"",x.station?.name||"",x.station?.id||"",x.km===null||x.km===undefined?"":x.km.toFixed(3),x.station?x.radius:"",x.station?data.meta.station_source:"",x.distance||"not_selected",x.entity||"not_selected",f.name,arr(f.specialty_labels).join("、"),f.address,f.phone,f.facility_id,f.prefecture,types[f.facility_type],safeURL(home)||"",
+ return [f.full_time_doctors??"",f.part_time_doctors??"",f.enrichment_confidence||"unmatched",f.enrichment_match_method||"",f.entity_source_date||"",f.entity_source_url||"",x.staff||"not_selected",csvUrls(allowed.filter(r=>r.source_state==="verified_page").map(r=>r.url)),csvUrls(allowed.filter(r=>r.source_state==="candidate").map(r=>r.url)),csvUrls(inventory.filter(r=>["blocked","manual_only"].includes(r.policy_state)).map(r=>r.url)),inventory.map(r=>r.last_seen_at).filter(Boolean).sort().at(-1)||"",f.entity_name||"",f.entity_name?(f.enrichment_confidence==="candidate"?"法人等照合候補":"法人等照合済み"):["individual","individual_candidate"].includes(f.entity_status)?"個人開設（候補含む）":"未確認",f.entity_source_url||"",f.entity_source_date||"",x.station?.name||"",x.station?.id||"",x.km===null||x.km===undefined?"":x.km.toFixed(3),x.station?x.radius:"",x.station?data.meta.station_source:"",x.distance||"not_selected",x.entity||"not_selected",f.name,arr(f.specialty_labels).join("、"),f.address,f.phone,f.facility_id,f.prefecture,types[f.facility_type],safeURL(home)||"",
  f.name_matched_homepage_url?"施設名照合済み（自動）":home?"URL候補・未検証":"未特定",
  csvUrls(arr(f.links).filter(r=>r.link_status==="name_matched_observed").map(r=>r.url)),
  csvUrls(arr(f.links).filter(r=>r.link_status!=="name_matched_observed").map(r=>r.url)),
@@ -224,9 +219,10 @@ function buildCSV(rows){
 function exportCSV(){
  // A pending keyword debounce must not export an earlier search.
  if(timer){clearTimeout(timer);timer=null;applyFilters()}
- if(!visible.length)return;
- const count=visible.length;
- const blob=new Blob([buildCSV(visible)],{type:"text/csv;charset=utf-8"});
+ const rows=$("viewport").checked?visible:filtered;
+ if(!rows.length)return;
+ const count=rows.length;
+ const blob=new Blob([buildCSV(rows)],{type:"text/csv;charset=utf-8"});
  const u=URL.createObjectURL(blob),a=el("a");
  const ts=new Date().toISOString().slice(0,10);
  a.href=u;a.download="Mediscope_"+ts+"_"+count+"施設.csv";
@@ -242,7 +238,8 @@ function renderList(){
  const pages=Math.max(1,Math.ceil(visible.length/pageSize));pageNo=Math.min(pageNo,pages-1);
  $("count").textContent=nf(visible.length);$("tabResults").textContent="一覧 "+nf(visible.length);$("showResults").textContent=nf(visible.length)+"件を見る";$("page").textContent=(pageNo+1)+" / "+pages;
  $("prev").disabled=pageNo<=0;$("next").disabled=pageNo+1>=pages;
- $("exportCsv").disabled=!visible.length;$("exportCsv").textContent="CSV出力（"+nf(visible.length)+"施設）";$("csvNote").textContent="一覧の全ページを出力。未取得の電話番号・URLは空欄です。";
+ const exportCount=$("viewport").checked?visible.length:filtered.length;
+ $("exportCsv").disabled=!exportCount;$("exportCsv").textContent="CSV出力（"+nf(exportCount)+"施設）";$("csvNote").textContent=$("viewport").checked?"地図範囲内の一覧を全ページ出力。":"検索結果を全件出力（地図の集約・ページ数に依存しない）。";
  const unknown=visible.filter(x=>x.unknown).length,missing=visible.filter(x=>!validCoord(x.f)).length;
  $("resultNote").textContent="条件に要確認を含む "+nf(unknown)+"件｜座標未取得 "+nf(missing)+"件"+(clusterIDs?"｜集約内表示":"");
  $("clearCluster").classList.toggle("hidden",!clusterIDs);$("list").replaceChildren();
@@ -267,7 +264,7 @@ function urlRow(s,label,url,info){const r=el("div",undefined,"linkrow");r.append
 function openDetail(f,pan){
  selectedId=f.facility_id;$("detailTitle").textContent=f.name;$("detailSub").textContent=types[f.facility_type]+"｜"+f.prefecture;
  const body=$("detailBody");body.replaceChildren();
- let s=section(body,"施設情報");s.append(labelState(state(f)));if(previousPositiveDate(f)!==null)para(s,"募集記載の確認日（JST）",date(previousPositiveDate(f)));para(s,"常勤医師数",Number.isInteger(f.full_time_doctors)?String(f.full_time_doctors)+"人":"不明");para(s,"非常勤医師数",Number.isInteger(f.part_time_doctors)?String(f.part_time_doctors)+"人":"不明");para(s,"照合区分",f.enrichment_confidence||"未確認");para(s,"運営法人名",f.entity_name||(f.entity_status==="individual"?"個人開設":"未確認"));if(f.entity_source_url)urlRow(s,"法人情報の出典",f.entity_source_url,f.entity_source_date||"基準日未確認");para(s,"住所",f.address);para(s,"電話",f.phone);para(s,"電話情報の出典日",f.phone_source_date);para(s,"施設データ基準日",f.source_snapshot);para(s,"最終探索日時（JST）",date(f.last_checked_at));para(s,"探索状態",discoveryLabels[f.discovery_status]||f.discovery_status);if(!validCoord(f))s.append(el("p","座標未取得のためマップには表示されません。","notice"));
+ let s=section(body,"施設情報");s.append(labelState(state(f)));if(previousPositiveDate(f)!==null)para(s,"募集記載の確認日（JST）",date(previousPositiveDate(f)));para(s,"常勤医師数",Number.isInteger(f.full_time_doctors)?String(f.full_time_doctors)+"人":"不明");para(s,"非常勤医師数",Number.isInteger(f.part_time_doctors)?String(f.part_time_doctors)+"人":"不明");para(s,"照合区分",f.enrichment_confidence||"未確認");para(s,"運営法人名",f.entity_name||(["individual","individual_candidate"].includes(f.entity_status)?"個人開設（候補含む）":"未確認"));if(f.entity_source_url)urlRow(s,"法人情報の出典",f.entity_source_url,f.entity_source_date||"基準日未確認");para(s,"住所",f.address);para(s,"電話",f.phone);para(s,"電話情報の出典日",f.phone_source_date);para(s,"施設データ基準日",f.source_snapshot);para(s,"最終探索日時（JST）",date(f.last_checked_at));para(s,"探索状態",discoveryLabels[f.discovery_status]||f.discovery_status);if(!validCoord(f))s.append(el("p","座標未取得のためマップには表示されません。","notice"));
  s=section(body,"診療科・診療機能");para(s,"標榜診療科",arr(f.specialty_labels).join("、"));para(s,"診療科品質",qualityLabels[f.quality_status]||f.quality_status);para(s,"診療科情報の出典日",f.specialty_source_date);para(s,"診療機能の関連記載",arr(f.function_candidate_keys).map(k=>functions[k]||k).join("、"));s.append(el("p","診療機能の実施有無は未確認。施設の診療科は求人の募集診療科とは別です。","notice"));if(f.unresolved_labels.length)para(s,"要確認の原文",f.unresolved_labels.join("／"));const raw=el("details");raw.append(el("summary","元の診療科記載"),el("p",f.raw_specialty_labels.join("／")||"なし","muted"));s.append(raw);
  s=section(body,"公式HP・採用情報");
  const homes=new Set();
