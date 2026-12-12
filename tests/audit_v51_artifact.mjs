@@ -29,28 +29,34 @@ try{
  ws.addEventListener("message",e=>{const m=JSON.parse(e.data);if(pending.has(m.id)){const [resolve,reject]=pending.get(m.id);pending.delete(m.id);m.error?reject(Error(m.error.message)):resolve(m.result)}});
  const call=(method,params={})=>new Promise((resolve,reject)=>{const n=++id;pending.set(n,[resolve,reject]);ws.send(JSON.stringify({id:n,method,params}))});
  const evaluate=async expression=>{const r=await call("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error("browser evaluation failed");return r.result?.value};
- const inject="("+function(fixture,base){
+ const inject="("+function(base){
+   const fixture=window.__auditFixture;
+   const trace=window.__auditTrace={token:0,members:0,manifest:0,parts:0,failed:"",runtimeErrors:[]};
+   window.addEventListener("error",e=>{trace.runtimeErrors.push(String(e.message||"resource load error").slice(0,160))});
+   window.addEventListener("unhandledrejection",()=>{trace.runtimeErrors.push("unhandled rejection")});
    const real=window.fetch.bind(window);
    window.fetch=async function(input,options){
      const u=new URL(typeof input==="string"?input:input.url,location.href);
      if(u.origin!==base)return real(input,options);
      let result;
+     try{
      if(u.pathname==="/auth/v1/token"){
+       trace.token++;
        const body=JSON.parse(options.body);
        if(body.email!=="audit_test@mediscope.invalid"||body.password!=="audit-fixture-only")throw Error("unexpected test login");
        result={access_token:"local-audit-token"};
-     }else if(u.pathname==="/rest/v1/trial_members_v10")result=[{enabled:true}];
-     else if(u.pathname==="/rest/v1/trial_manifest_v10")result=[fixture.manifest];
+     }else if(u.pathname==="/rest/v1/trial_members_v10"){trace.members++;result=[{enabled:true}]}
+     else if(u.pathname==="/rest/v1/trial_manifest_v10"){trace.manifest++;result=[fixture.manifest]}
      else if(u.pathname==="/rest/v1/trial_chunks_v10"){
        const n=Number(u.searchParams.get("part").slice(3));
        if(u.searchParams.get("snapshot_id")!=="eq."+fixture.manifest.snapshot_id||!fixture.chunks[n])throw Error("invalid test chunk");
-       result=[fixture.chunks[n]];
+       trace.parts++;result=[fixture.chunks[n]];
      }else if(u.pathname==="/auth/v1/logout")result={};
      else throw Error("unexpected test endpoint");
      return new Response(JSON.stringify(result),{status:200,headers:{"Content-Type":"application/json"}});
+     }catch(e){trace.failed=String(e.message).slice(0,120);throw e}
    };
- }.toString()+")("+JSON.stringify(fixture)+","+JSON.stringify(base)+");";
- await call("Page.addScriptToEvaluateOnNewDocument",{source:inject});
+ }.toString()+")("+JSON.stringify(base)+");";
  for(const [width,height] of [[1440,900],[390,844]]){
    await call("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:width<500});
    const url="http://127.0.0.1:8765/index.html?selftest=1&v50=1&mobile="+(width<500?1:0)+"&audit="+width;
@@ -60,11 +66,22 @@ try{
    assert(ready,"public shell did not load");
    assert(await evaluate("document.body.classList.contains('locked') && document.getElementById('data').textContent==='{}' && !document.querySelector('script[src=\"app.js\"]')"),"data exposed before login");
    assert(await evaluate("(()=>{const b=document.getElementById('loginSubmit'),c=getComputedStyle(b);return b.textContent.trim()==='ログイン'&&c.color==='rgb(255, 255, 255)'&&c.backgroundColor==='rgb(7, 106, 112)'&&b.getBoundingClientRect().height>=44})()"),"login button visibility");
-   await evaluate("document.getElementById('loginId').value='audit_test';document.getElementById('loginPassword').value='audit-fixture-only';document.getElementById('loginForm').requestSubmit();true");
+   // Explicitly inject the mock after the shell has loaded. Separate each
+   // compressed part to avoid a large new-document script / CDP message.
+   await evaluate("window.__auditFixture={manifest:"+JSON.stringify(fixture.manifest)+",chunks:[]};true");
+   for(const part of fixture.chunks)await evaluate("window.__auditFixture.chunks.push("+JSON.stringify(part)+");true");
+   assert(await evaluate(inject+";window.__auditFixture.chunks.length===52 && typeof window.fetch==='function'"),"mock setup");
+   const submitted=await evaluate("(()=>{const id=document.getElementById('loginId'),p=document.getElementById('loginPassword'),f=document.getElementById('loginForm');id.value='audit_test';p.value='audit-fixture-only';const valid=f.checkValidity();if(valid)document.getElementById('loginSubmit').click();return {valid,idValid:id.validity.valid,passwordValid:p.validity.valid}})()");
+   assert(submitted.valid,"test login form rejected: "+JSON.stringify(submitted));
+   console.log("AUDIT_LOGIN_SUBMITTED",width);
    let verdict="";
    for(let i=0;i<240;i++){
      verdict=await evaluate("Array.from(document.body.children).filter(e=>e.tagName==='DIV').map(e=>e.textContent).find(t=>t.startsWith('MEDISCOPE_BROWSER_TEST_FAIL')) || (Array.from(document.body.children).some(e=>e.textContent==='MEDISCOPE_V50_BROWSER_TEST_PASS')&&Array.from(document.body.children).some(e=>e.textContent==='MEDISCOPE_BROWSER_TEST_PASS')?'PASS':'')");
      if(verdict)break;await sleep(500);
+   }
+   if(verdict!=="PASS"){
+     const diagnostic=await evaluate("(()=>({locked:document.body.classList.contains('locked'),loginMessage:document.getElementById('loginMessage')?.textContent,appScript:!!document.querySelector('script[src=\"app.js\"]'),count:document.getElementById('count')?.textContent,trace:window.__auditTrace}))()");
+     console.log("AUDIT_FAILURE_STAGE",JSON.stringify(diagnostic));
    }
    assert(verdict==="PASS","public shell integration "+width+"px: "+(verdict||"timeout"));
    assert(await evaluate("document.getElementById('versionLabel').textContent==='5.1' && document.getElementById('loginPanel').hidden && !document.body.classList.contains('locked') && stationRows.length===2422 && filtered.length===25997"),"login/version/filter mismatch");
