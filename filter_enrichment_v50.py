@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 
 STATION_SOURCE="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2025.html"
 def normalize(value):
-    return re.sub(r"\s+","",unicodedata.normalize("NFKC",str(value or ""))).translate(str.maketrans("−‐‑–—―ー","-------"))
+    return re.sub(r"\s+","",unicodedata.normalize("NFKC",str(value or ""))).translate(str.maketrans("−‐‑–—―","------"))
 def station_points(geometry):
     t=geometry.get("type"); c=geometry.get("coordinates")
     if t=="LineString": return c
