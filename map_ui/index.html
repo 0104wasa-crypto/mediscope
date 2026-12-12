@@ -49,6 +49,16 @@
  .result-row button{min-height:44px}
  .paging button{min-width:76px}
 }
+
+/* V5.0 visual exploration — glass-inspired controls; no external runtime. */
+button:not(.result-row button){border-radius:999px;border-color:#b9c9cd;background:linear-gradient(165deg,#ffffffeb,#edf4f5e6);box-shadow:inset 0 1px 0 #fff,0 2px 5px #173d4010;transition:background .15s,box-shadow .15s,transform .15s}
+button.primary{background:linear-gradient(165deg,#168c90,#076b71);border-color:#076b71;color:#fff;box-shadow:inset 0 1px 0 #ffffff45,0 3px 8px #075e6126}
+button:not(:disabled):active{transform:scale(.98)}
+button:disabled{box-shadow:none}
+.mobile-nav{background:#f7fafaf2}
+.mobile-nav button[aria-pressed=true]{background:#dcefee;border:1px solid #94bebc;color:#075e61;box-shadow:inset 0 1px 0 #fff}
+@supports(backdrop-filter:blur(12px)){.mobile-nav{background:#f7fafad9;backdrop-filter:blur(12px)}}
+@media(prefers-reduced-motion:reduce){button{transition:none!important}button:not(:disabled):active{transform:none}}
 </style></head><body>
 <header><div><h1>Mediscope <span style="color:#087e82;font-size:12px">0.9.1</span></h1><div class="sub">医療機関・採用情報検索｜一都三県</div></div><div><span class="tag">非公開プレビュー</span> <span id="snapshot" class="sub"></span></div></header>
 <nav class="mobile-nav" aria-label="表示切り替え"><button id="tabFilters" type="button" aria-pressed="false">絞り込み</button><button id="tabMap" type="button" aria-pressed="true">地図</button><button id="tabResults" type="button" aria-pressed="false">一覧</button></nav><main><aside class="filters" aria-label="検索条件"><div class="stats"><h2>絞り込み</h2><button id="reset">リセット</button></div>
