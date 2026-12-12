@@ -79,6 +79,37 @@ def load_entities(path,facilities):
     return count
 
 def enrich(data,station_path=None,entity_path=None):
+    # Prepared files produced from official sources by build_v50_data.py.
+    prepared=os.environ.get("MEDISCOPE_V50_PREPARED_DIR")
+    if prepared:
+        root=Path(prepared)
+        stations=json.loads((root/"stations_v50.json").read_text(encoding="utf-8"))
+        ids=set()
+        for r in stations:
+            if r["id"] in ids or not (20<=r["lat"]<=46 and 120<=r["lon"]<=155): raise ValueError("invalid station master")
+            ids.add(r["id"])
+        byid={f["facility_id"]:f for f in data["facilities"]}
+        seen=set();matched=0;exact=0
+        with (root/"facility_enrichment_v50.csv").open(encoding="utf-8-sig",newline="") as fp:
+            for r in csv.DictReader(fp):
+                fid=r["facility_id"]
+                if fid in seen or fid not in byid: raise ValueError("invalid facility enrichment ID")
+                seen.add(fid);f=byid[fid]
+                if r["prefecture"]!=f["prefecture"] or r["facility_type"]!=f["facility_type"]: raise ValueError("enrichment scope mismatch")
+                conf=r["match_confidence"]
+                if conf not in ("exact","candidate","unmatched"): raise ValueError("invalid match confidence")
+                f["enrichment_confidence"]=conf
+                if conf=="unmatched":continue
+                if not safe_source(r["source_url"]):raise ValueError("invalid source")
+                date.fromisoformat(r["source_date"])
+                for k in ("full_time_doctors","part_time_doctors"):
+                    raw=r[k];f[k]=int(raw) if raw else None
+                    if f[k] is not None and f[k]<0:raise ValueError("negative doctor count")
+                f.update(entity_name=r["entity_name"],entity_status=r["entity_status"],entity_source_url=r["source_url"],entity_source_date=r["source_date"],enrichment_match_method=r["match_status"],enrichment_source_file=r["source_file"])
+                matched+=1;exact+=conf=="exact"
+        if seen!=set(byid):raise ValueError("incomplete enrichment snapshot")
+        data["meta"].update(stations=stations,station_source=STATION_SOURCE,station_edition="2025",entity_data_loaded=True,entity_matched=matched,enrichment_exact=exact,staff_data_loaded=True)
+        return data
     station_path=station_path or os.environ.get("MEDISCOPE_STATION_FILE")
     entity_path=entity_path or os.environ.get("MEDISCOPE_ENTITY_FILE")
     stations=load_stations(station_path) if station_path else []
