@@ -135,7 +135,7 @@ function jobMatch(j,q){
 function match(f,q){
  if(!q.prefs.includes(f.prefecture)||!q.types.includes(f.facility_type)||!q.states.includes(state(f)))return null;
  if(q.key&&!f._key.includes(q.key))return null;
- if(q.hasLinks&&!f.links.length)return null;
+ if(q.hasLinks&&!f.links.length&&!arr(f.source_inventory).length)return null;
  let spec="not_selected",func="not_selected",job="not_selected",entity="not_selected",distance="not_selected",km=null;
  if(q.entity){entity=f.entity_status==="legal_entity"?(norm(f.entity_name).includes(q.entity)?"match":"mismatch"):f.entity_status==="individual"?"mismatch":"unknown";if(entity==="mismatch"||(entity==="unknown"&&!q.includeUnknownEntity))return null}
  if(q.station){if(validCoord(f)){km=haversineKm(q.station.lat,q.station.lon,f.latitude,f.longitude);distance=km<=q.radius?"match":"mismatch"}else distance="unknown";if(distance==="mismatch"||(distance==="unknown"&&!q.includeUnknownDistance))return null}
@@ -184,7 +184,7 @@ function drawMap(){
  }
  $("mapCount").textContent="地図内 "+nf(shown)+"施設｜全検索結果 "+nf(filtered.length)+"施設";
 }
-const csvHeaders=["運営法人名","法人名照合状況","法人情報出典","法人情報基準日","指定駅","駅ID","駅距離（km・直線）","指定半径（km）","駅距離出典","駅距離条件","法人名条件","医療機関名","診療科（施設標榜）","住所","電話番号","施設ID","都県","施設種別","公式HP候補","HP確認状況","施設名照合済み採用関連URL","その他採用関連URL候補","採用情報状態","絞り込み条件の確認状況","診療科情報の出典日","電話番号の出典日","採用情報の最終探索日時（JST）","診療機能の関連記載","公式HP等の未確認調査候補URL"];
+const csvHeaders=["V4.9確認済み医師採用ページURL（現在求人未確認）","V4.9採用関連URL候補","V4.9アクセス制限・手動確認URL","V4.9情報源最終観測日","運営法人名","法人名照合状況","法人情報出典","法人情報基準日","指定駅","駅ID","駅距離（km・直線）","指定半径（km）","駅距離出典","駅距離条件","法人名条件","医療機関名","診療科（施設標榜）","住所","電話番号","施設ID","都県","施設種別","公式HP候補","HP確認状況","施設名照合済み採用関連URL","その他採用関連URL候補","採用情報状態","絞り込み条件の確認状況","診療科情報の出典日","電話番号の出典日","採用情報の最終探索日時（JST）","診療機能の関連記載","公式HP等の未確認調査候補URL"];
 function csvCell(v){
  let s=String(v??"");
  // Guard formula injection, including leading whitespace/control characters.
@@ -194,7 +194,8 @@ function csvCell(v){
 function csvUrls(urls){return Array.from(new Set(urls.map(safeURL).filter(Boolean))).join(" | ")}
 function csvValues(x){
  const f=x.f,home=f.name_matched_homepage_url||f.hospital_homepage_candidate||f.website;
- return [f.entity_name||"",f.entity_status==="legal_entity"?"法人照合済み":f.entity_status==="individual"?"個人開設":f.entity_status==="ambiguous"?"照合候補が複数":"未確認",f.entity_source_url||"",f.entity_source_date||"",x.station?.name||"",x.station?.id||"",x.km===null||x.km===undefined?"":x.km.toFixed(3),x.station?x.radius:"",x.station?data.meta.station_source:"",x.distance||"not_selected",x.entity||"not_selected",f.name,arr(f.specialty_labels).join("、"),f.address,f.phone,f.facility_id,f.prefecture,types[f.facility_type],safeURL(home)||"",
+ const inventory=arr(f.source_inventory),allowed=inventory.filter(r=>!["blocked","manual_only"].includes(r.policy_state));
+ return [csvUrls(allowed.filter(r=>r.source_state==="verified_page").map(r=>r.url)),csvUrls(allowed.filter(r=>r.source_state==="candidate").map(r=>r.url)),csvUrls(inventory.filter(r=>["blocked","manual_only"].includes(r.policy_state)).map(r=>r.url)),inventory.map(r=>r.last_seen_at).filter(Boolean).sort().at(-1)||"",f.entity_name||"",f.entity_status==="legal_entity"?"法人照合済み":f.entity_status==="individual"?"個人開設":f.entity_status==="ambiguous"?"照合候補が複数":"未確認",f.entity_source_url||"",f.entity_source_date||"",x.station?.name||"",x.station?.id||"",x.km===null||x.km===undefined?"":x.km.toFixed(3),x.station?x.radius:"",x.station?data.meta.station_source:"",x.distance||"not_selected",x.entity||"not_selected",f.name,arr(f.specialty_labels).join("、"),f.address,f.phone,f.facility_id,f.prefecture,types[f.facility_type],safeURL(home)||"",
  f.name_matched_homepage_url?"施設名照合済み（自動）":home?"URL候補・未検証":"未特定",
  csvUrls(arr(f.links).filter(r=>r.link_status==="name_matched_observed").map(r=>r.url)),
  csvUrls(arr(f.links).filter(r=>r.link_status!=="name_matched_observed").map(r=>r.url)),
@@ -242,7 +243,7 @@ function renderList(){
    if(f.entity_name)tags.append(el("span",f.entity_name));if(x.km!==null)tags.append(el("span","駅から "+x.km.toFixed(2)+"km（直線）"));if(!validCoord(f))tags.append(el("span","座標未取得"));
    if(x.unknown)tags.append(el("span","絞り込み条件：要確認"));
    else if([x.spec,x.func,x.job].includes("match"))tags.append(el("span","指定条件の記載あり"));
-   if(f.links.length)tags.append(el("span","採用関連 "+f.links.length+"件"));
+   if(f.links.length||arr(f.source_inventory).length)tags.append(el("span","採用関連 "+new Set([...f.links,...arr(f.source_inventory)].map(r=>r.url)).size+"件"));
    r.append(tags);btn.addEventListener("click",()=>openDetail(f,true));r.addEventListener("click",e=>{if(e.target!==btn)openDetail(f,true)});$("list").append(r);
  }
 }
@@ -261,6 +262,7 @@ function openDetail(f,pan){
  if(!homes.size)s.append(el("p","公式HP未特定。施設名・住所から個別確認してください。","notice"));
  if(f.links.length){for(const r of f.links)urlRow(s,linkLabels[r.link_status]||"採用関連候補",r.url,"取得 "+date(r.observed_at)+" JST｜募集継続は公式ページで確認")}
  else s.append(el("p","採用ページは未特定です。求人がないという意味ではありません。","muted"));
+ if(arr(f.source_inventory).length){const d=el("details");d.append(el("summary","V4.9 採用情報源（現在求人未確認）"));for(const r of f.source_inventory){const label=r.source_state==="verified_page"?"確認済み採用ページ":"採用候補";urlRow(d,label,r.url,"アクセス状態："+r.policy_state+"｜最終観測："+date(r.last_seen_at)+" JST")}s.append(d)}
  if(f.leads.length){const d=el("details");d.append(el("summary","未確認リンク・追加調査候補（"+nf(f.leads.length)+"件）"));for(const r of f.leads)urlRow(d,"未確認の調査候補",r.url,date(r.observed_at)+"｜"+r.reason);s.append(d)}
  s=section(body,"医師募集の記載");s.append(el("p","表示は前回の公式ページ確認時点です。現在の募集・空き枠は公式ページでご確認ください。","notice"));
  const js=f.jobs.slice().sort((a,b)=>(positiveDate(b)??0)-(positiveDate(a)??0));
