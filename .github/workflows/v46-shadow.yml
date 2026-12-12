@@ -1,0 +1,63 @@
+name: Mediscope V4.6 shadow discovery
+on:
+  workflow_dispatch:
+    inputs:
+      free_confirmed:
+        type: boolean
+        description: Free allowance covers 45 runner minutes and artifact storage, paid overage disabled
+        default: false
+      online:
+        type: boolean
+        description: Recheck official links and fetch bounded recruitment documents
+        default: false
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: discovery-pilot
+  cancel-in-progress: false
+jobs:
+  shadow:
+    if: inputs.free_confirmed && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PYTHONPATH: .:engine_v25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Offline regressions
+        run: python3 -m unittest test_external_v46 test_integrated_v41 test_unified_v45 test_evaluate_v45
+      - name: Verify frozen checkpoint and baseline from run 48888943701
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/16577740255/zip > cp.zip
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/16576017571/zip > prediction.zip
+          echo '6ce9a46b7408dc3fbe958cd31f61e8685b67e573a7b306bfcdcd5fec4b17a942  cp.zip' | sha256sum -c -
+          echo 'f904654b901374d867d8c4a6a548c0b9a2aec13fdfb479b680c8937729e00b7d  prediction.zip' | sha256sum -c -
+          unzip -q cp.zip -d cp
+          unzip -q prediction.zip -d baseline
+          python3 external_v46.py --checkpoint cp --baseline baseline/v45_holdout --out plan
+      - name: Install bounded PDF reader
+        if: inputs.online
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends poppler-utils poppler-data
+      - name: Online shadow only
+        if: inputs.online
+        env:
+          V46_FREE_CONFIRMED: 'yes'
+          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python3 external_v46.py --checkpoint cp --baseline baseline/v45_holdout --out shadow --online
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v46-private-shadow
+          path: |
+            plan/
+            shadow/
+          retention-days: 7
+          if-no-files-found: error
