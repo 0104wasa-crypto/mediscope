@@ -1,81 +1,73 @@
-name: Mediscope invited web trial v1.0.1
+name: Mediscope V5.1 UX - build and integrated verification
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/trial-web.yml'
-      - 'trial_web.py'
-      - 'web_trial/**'
-      - 'tests/test_trial_web.py'
-      - 'trial_id_smoke.py'
   workflow_dispatch:
     inputs:
       mode:
         type: choice
-        options: [build_only, publish_snapshot, verify_id_login]
+        options: [build_only]
         default: build_only
       free_confirmed:
-        description: I checked remaining free minutes and disabled paid overage
+        description: I checked remaining free allowance; read-only test and build
         type: boolean
         default: false
 permissions:
   contents: read
 concurrency:
-  group: mediscope-trial-web
+  group: mediscope-v51-ux
   cancel-in-progress: false
 jobs:
-  trial:
+  verify:
+    if: github.ref_name == 'v51-ux' && inputs.free_confirmed && inputs.mode == 'build_only'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - name: Offline checks
         run: |
           python3 -m py_compile trial_web.py
-          node --check web_trial/trial_auth.js
           node --check map_ui/app.js
+          node --check web_trial/trial_auth.js
+          node --check tests/audit_v51_artifact.mjs
           node tests/test_simple_map.js
           python3 -m unittest discover -s tests -p 'test_trial*.py' -v
           python3 -m unittest discover -s tests -p 'test_map*.py' -v
-      - name: V5.0 private read-only full snapshot and browser checks
-        if: github.event_name == 'workflow_dispatch' && github.ref_name == 'v50-filter-first' && (inputs.mode == 'build_only' || inputs.mode == 'publish_snapshot') && inputs.free_confirmed
-        env:
-          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          MEDISCOPE_V50_DB: '1'
-          MEDISCOPE_INCLUDE_V49: '1'
-        run: |
-          set -eu
-          test -n "$SUPABASE_SERVICE_ROLE_KEY"
-          python3 map_export.py --output "$RUNNER_TEMP/v50_private" >/tmp/v50-build.log
-          CHROME="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
-          for spec in desktop:1440,900:0 mobile:390,844:1; do
-            NAME="${spec%%:*}"
-            REST="${spec#*:}"
-            SIZE="${REST%%:*}"
-            MOBILE="${REST##*:}"
-            "$CHROME" --headless --no-sandbox --disable-dev-shm-usage --disable-gpu --no-first-run --disable-background-networking --window-size="$SIZE" --virtual-time-budget=20000 --dump-dom "file://$RUNNER_TEMP/v50_private/index.html?selftest=1&v50=1&mobile=$MOBILE" > "$RUNNER_TEMP/v50-$NAME.html" 2> "$RUNNER_TEMP/v50-$NAME.log"
-            if grep -q 'MEDISCOPE_BROWSER_TEST_FAIL' "$RUNNER_TEMP/v50-$NAME.html"; then
-              python3 -c 'import re,sys; s=open(sys.argv[1]).read(); m=re.search(r"<div>MEDISCOPE_BROWSER_TEST_FAIL ([^<]{0,160})</div>",s); print(m.group(0) if m else "V50 browser test failure")' "$RUNNER_TEMP/v50-$NAME.html"
-              exit 1
-            fi
-            grep -q '<div>MEDISCOPE_V50_BROWSER_TEST_PASS</div>' "$RUNNER_TEMP/v50-$NAME.html"
-            grep -q '<div>MEDISCOPE_BROWSER_TEST_PASS</div>' "$RUNNER_TEMP/v50-$NAME.html"
-            echo "V50_BROWSER_PASS $NAME"
-          done
-          rm -f "$RUNNER_TEMP/v50-desktop.html" "$RUNNER_TEMP/v50-mobile.html" /tmp/v50-build.log
-      - name: Build data-free public login shell
+      - name: Build exact data-free release shell
         run: python3 trial_web.py
-      - name: Browser test of locked shell (no user credentials or dataset)
+      - name: Read active production snapshot without changing data
+        env:
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
-          set -e
-          CHROME="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
-          "$CHROME" --headless --no-sandbox --disable-dev-shm-usage --disable-gpu --no-first-run --disable-background-networking --window-size=390,844 --virtual-time-budget=5000 --dump-dom "file://$PWD/web_public/index.html?trialselftest=1" > /tmp/mediscope-trial.html 2>/tmp/mediscope-trial.log
-          ! grep -q MEDISCOPE_TRIAL_SHELL_FAIL /tmp/mediscope-trial.html
-          grep -q MEDISCOPE_TRIAL_SHELL_PASS /tmp/mediscope-trial.html
-          echo "TRIAL_SHELL_BROWSER_PASS"
+          python3 - <<'PY'
+          import json,os
+          from pathlib import Path
+          from urllib.parse import urlencode
+          from urllib.request import Request,urlopen
+          from concurrent.futures import ThreadPoolExecutor
+          base="https://fwhzstchvkkjhqiyyfpj.supabase.co/rest/v1/"
+          key=os.environ["SUPABASE_SERVICE_ROLE_KEY"]
+          assert key
+          def read(table,params):
+              req=Request(base+table+"?"+urlencode(params),headers={"apikey":key,"Authorization":"Bearer "+key})
+              with urlopen(req,timeout=30) as r: return json.load(r)
+          manifests=read("trial_manifest_v10",{"select":"snapshot_id,total_parts,metadata","id":"eq.1"})
+          assert len(manifests)==1
+          m=manifests[0]
+          assert m["metadata"]["version"]=="5.0" and m["total_parts"]==52
+          def part(i):
+              rows=read("trial_chunks_v10",{"select":"part,payload","snapshot_id":"eq."+m["snapshot_id"],"part":"eq."+str(i)})
+              assert len(rows)==1 and rows[0]["part"]==i
+              return rows[0]
+          with ThreadPoolExecutor(max_workers=4) as ex: chunks=list(ex.map(part,range(m["total_parts"])))
+          p=Path(os.environ["RUNNER_TEMP"])/"audit_private.json"
+          p.write_text(json.dumps({"manifest":m,"chunks":chunks},ensure_ascii=False,separators=(",",":")))
+          p.chmod(0o600)
+          print("ACTIVE_V50_SNAPSHOT_READ",len(chunks))
+          PY
+      - name: Actual public shell login-to-search and CSV browser verification
+        run: |
+          export CHROME="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          node tests/audit_v51_artifact.mjs "$PWD/web_public" "$RUNNER_TEMP/audit_private.json"
       - name: Live simple basemap rendering and toggle
-        if: github.event_name == 'workflow_dispatch' && github.ref_name == 'v50-filter-first' && inputs.free_confirmed
         run: |
           set -eu
           cp -r web_public "$RUNNER_TEMP/v50_map_smoke"
@@ -112,77 +104,26 @@ jobs:
             }
           }finally{ws.close()}
           JS
-      - name: Live ID login and invitation gate check
-        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'verify_id_login' && inputs.free_confirmed)
-        env:
-          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          SUPABASE_PUBLISHABLE_KEY: sb_publishable_F9BirRTIgBrac3jQw4GMwg_b5NJNlzA
-        run: python3 trial_id_smoke.py
-      - name: Upload only data-free static web files
+      - name: Verify public file allowlist
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("web_public")
+          expected={"index.html","app.js","trial_auth.js","trial_config.js","leaflet.js","leaflet.css","LEAFLET-LICENSE.txt","_headers","robots.txt","LEAFLET-MAPLIBRE-LICENSE.txt","MAPLIBRE-LICENSE.txt","leaflet-maplibre-gl.js","maplibre-gl.css","maplibre-gl.js","simple_map.js"}
+          assert {f.name for f in p.iterdir()}==expected
+          assert all(f.is_file() and not f.is_symlink() for f in p.iterdir())
+          html=(p/"index.html").read_text()
+          assert '<script id="data" type="application/json">{}</script>' in html
+          assert '>5.1</span>' in html and 'id="entityName"' not in html
+          print("V51_PUBLIC_FILE_ALLOWLIST_PASS")
+          PY
+      - name: Upload verified V5.1 public shell only
         uses: actions/upload-artifact@v4
         with:
-          name: Mediscope-V50-simple-map-shell
+          name: Mediscope-V51-UX-verified-shell
           path: web_public/
           retention-days: 7
           if-no-files-found: error
-      - name: Confirm remaining free allowance
-        if: github.event_name == 'workflow_dispatch' && inputs.mode != 'build_only' && !inputs.free_confirmed
-        run: exit 1
-      - name: Save private rollback manifest before release
-        if: github.event_name == 'workflow_dispatch' && github.ref_name == 'v50-filter-first' && inputs.mode == 'publish_snapshot' && inputs.free_confirmed
-        env:
-          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-        run: |
-          python3 - <<'PY'
-          import json,os
-          from pathlib import Path
-          import discover,trial_web as t
-          rows=discover.api(t.MANIFEST,{"select":"id,snapshot_id,total_parts,metadata,published_at","id":"eq.1"})
-          if len(rows)!=1: raise RuntimeError("expected existing snapshot")
-          old=rows[0]
-          parts=discover.api(t.CHUNKS,{"select":"part","snapshot_id":"eq."+old["snapshot_id"],"order":"part"})
-          if [r["part"] for r in parts]!=list(range(old["total_parts"])): raise RuntimeError("previous snapshot incomplete")
-          (Path(os.environ["RUNNER_TEMP"])/"v50_previous_manifest.json").write_text(json.dumps(old,ensure_ascii=False),encoding="utf-8")
-          print("ROLLBACK_MANIFEST_READY",flush=True)
-          PY
-      - name: Retain rollback manifest in private repository artifact
-        if: github.event_name == 'workflow_dispatch' && github.ref_name == 'v50-filter-first' && inputs.mode == 'publish_snapshot' && inputs.free_confirmed
-        uses: actions/upload-artifact@v4
-        with:
-          name: V50-private-rollback-manifest
-          path: ${{ runner.temp }}/v50_previous_manifest.json
-          retention-days: 7
-          if-no-files-found: error
-      - name: Publish private authenticated snapshot
-        if: github.event_name == 'workflow_dispatch' && github.ref_name == 'v50-filter-first' && inputs.mode == 'publish_snapshot' && inputs.free_confirmed
-        env:
-          SUPABASE_URL: https://fwhzstchvkkjhqiyyfpj.supabase.co
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          ROLLOUT_FREE_CONFIRMED: 'yes'
-        run: |
-          set -eu
-          python3 - <<'PY'
-          import json,os
-          from pathlib import Path
-          import trial_web as t
-          import discover
-          if os.environ.get("ROLLOUT_FREE_CONFIRMED")!="yes": raise RuntimeError("missing allowance confirmation")
-          path=Path(os.environ["RUNNER_TEMP"])/"v50_private/index.html"
-          html=path.read_text(encoding="utf-8")
-          marker='<script id="data" type="application/json">'
-          if html.count(marker)!=1: raise RuntimeError("unexpected tested preview")
-          data=json.loads(html.split(marker,1)[1].split("</script>",1)[0])
-          meta=data["meta"]
-          if meta["version"]!="5.0" or meta["facilities"]!=25997 or len(data["facilities"])!=25997 or len(meta["stations"])!=2422 or meta["source_inventory_count"]!=5619 or not meta["staff_data_loaded"]: raise RuntimeError("incomplete tested V5.0 snapshot")
-          old=discover.api(t.MANIFEST,{"select":"snapshot_id,total_parts,metadata,published_at","id":"eq.1"})
-          saved=json.loads((Path(os.environ["RUNNER_TEMP"])/"v50_previous_manifest.json").read_text(encoding="utf-8"))
-          if len(old)!=1 or old[0]["snapshot_id"]!=saved["snapshot_id"]: raise RuntimeError("active snapshot changed during release preparation")
-          print("PREVIOUS_SNAPSHOT",old[0]["snapshot_id"],old[0]["total_parts"],flush=True)
-          # Existing chunks remain in place for rollback. Only the verified tested data is published.
-          t.publish(discover.api,data)
-          PY
-      - name: Remove private test files
+      - name: Remove private fixture
         if: always()
-        run: rm -rf "$RUNNER_TEMP/v50_private" "$RUNNER_TEMP/v50-desktop.html" "$RUNNER_TEMP/v50-mobile.html" "$RUNNER_TEMP/v50_previous_manifest.json" /tmp/v50-build.log
+        run: rm -f "$RUNNER_TEMP/audit_private.json"
