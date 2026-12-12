@@ -2,6 +2,10 @@ name: Mediscope V5.0 - Deploy to Cloudflare
 on:
   workflow_dispatch:
     inputs:
+      release_run_id:
+        description: Successful V5.0 simple-map build_only workflow run ID
+        required: true
+        type: string
       free_confirmed:
         description: I checked free allowance and approve deploying to existing mediascope Worker
         type: boolean
@@ -26,13 +30,26 @@ jobs:
       - name: Fetch only previously tested public shell
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_RUN_ID: ${{ inputs.release_run_id }}
         run: |
           set -eu
-          gh run download 48951497284 --repo "$GITHUB_REPOSITORY" --name Mediscope-V50-ID-login-shell --dir web_public
+          [[ "$RELEASE_RUN_ID" =~ ^[0-9]+$ ]] || exit 1
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RELEASE_RUN_ID" > "$RUNNER_TEMP/release-run.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RELEASE_RUN_ID/jobs?per_page=100" > "$RUNNER_TEMP/release-jobs.json"
+          python3 - <<'PY'
+          import json,os
+          from pathlib import Path
+          p=Path(os.environ["RUNNER_TEMP"])
+          run=json.loads((p/"release-run.json").read_text())
+          jobs=json.loads((p/"release-jobs.json").read_text())["jobs"]
+          assert run["head_branch"]=="v50-filter-first" and run["path"].split("@")[0]==".github/workflows/trial-web.yml" and run["conclusion"]=="success", "wrong build"
+          assert any(s["name"]=="Live simple basemap rendering and toggle" and s["conclusion"]=="success" for j in jobs for s in j["steps"]), "live map test not passed"
+          PY
+          gh run download "$RELEASE_RUN_ID" --repo "$GITHUB_REPOSITORY" --name Mediscope-V50-simple-map-shell --dir web_public
           python3 - <<'PY'
           from pathlib import Path
           p=Path("web_public")
-          expected={"index.html","app.js","trial_auth.js","trial_config.js","leaflet.js","leaflet.css","LEAFLET-LICENSE.txt","_headers","robots.txt"}
+          expected={"index.html","app.js","trial_auth.js","trial_config.js","leaflet.js","leaflet.css","LEAFLET-LICENSE.txt","_headers","robots.txt","LEAFLET-MAPLIBRE-LICENSE.txt","MAPLIBRE-LICENSE.txt","leaflet-maplibre-gl.js","maplibre-gl.css","maplibre-gl.js","simple_map.js"}
           actual={x.relative_to(p).as_posix() for x in p.rglob("*") if x.is_file()}
           assert actual==expected, "unexpected release files"
           assert not any(x.is_symlink() for x in p.rglob("*")), "symlink"
@@ -43,7 +60,8 @@ jobs:
           assert '__MEDISCOPE_DATA__' not in html
           assert 'id="stationSelect"' in html and 'id="entityName"' in html and 'id="partMin"' in html
           assert "service_role" not in (p/"trial_config.js").read_text()
-          assert all(x.stat().st_size<1000000 for x in p.iterdir())
+          assert "https://tiles.openfreemap.org" in html and "simple_map.js" in html
+          assert all(x.stat().st_size<20000000 for x in p.iterdir())
           print("V50_PUBLIC_SHELL_VALIDATED")
           PY
           node --check web_public/app.js
@@ -87,7 +105,7 @@ jobs:
         run: |
           set -eu
           base=https://mediascope.0104wasa.workers.dev
-          for file in index.html app.js trial_auth.js trial_config.js; do
+          for file in index.html app.js trial_auth.js trial_config.js simple_map.js maplibre-gl.js leaflet-maplibre-gl.js; do
             path="$file"
             if [ "$file" = index.html ]; then path=""; fi
             ok=false
