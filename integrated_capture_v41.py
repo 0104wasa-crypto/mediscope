@@ -63,10 +63,14 @@ class Transport(live.Fetcher):
         try:return super().allowed(u)
         except live.Deferred as e:raise live.Deferred('robots_check:'+str(e)) from e
         finally:self.robots_mode=False
+    def document_scope(self,u,kind):
+        return scope(self.root,u,kind)
+    def allow_query(self,u):
+        return False
     def raw(self,u):
         if not public_lead(u) or live.host(u)!=live.host(self.root):raise live.Deferred('origin_review')
         p=urlsplit(u)
-        if p.query or p.fragment or p.port not in (None,443 if p.scheme=='https' else 80):raise live.Deferred('url_scope_review')
+        if (p.query and (self.robots_mode or not self.allow_query(u))) or p.fragment or p.port not in (None,443 if p.scheme=='https' else 80):raise live.Deferred('url_scope_review')
         if p.scheme=='http' and (urlsplit(self.root).scheme=='https' or (self.robots_https if self.robots_mode else self.document_https)):raise live.Deferred('https_downgrade_review')
         k=kind_of(u)
         if self.robots_mode:
@@ -76,7 +80,7 @@ class Transport(live.Fetcher):
             # XML is reached only as a declared sitemap by get(); raw also
             # needs to accept its extension for the current authorized request.
             if p.path.lower().endswith('.xml'):k='sitemap'
-            if not scope(self.root,u,k):raise live.Deferred('outside_facility_scope')
+            if not self.document_scope(u,k):raise live.Deferred('outside_facility_scope')
             if p.scheme=='https':self.document_https=True
         # Existing per-host throttling, DNS/public IP checks, 20-request cap
         # and denial registry, including PDF which the legacy HTML raw excludes.
@@ -97,7 +101,7 @@ class Transport(live.Fetcher):
     def fetch(self,u,kind):
         # Exactly the observed URL, then bounded actual same-host redirects.
         for _ in range(4):
-            if not scope(self.root,u,kind):raise live.Deferred('outside_facility_scope')
+            if not self.document_scope(u,kind):raise live.Deferred('outside_facility_scope')
             if urlsplit(u).scheme=='http' and self.document_https:raise live.Deferred('https_downgrade_review')
             self.allowed(u);status,h,b=self.raw(u)
             if status in (301,302,303,307,308):

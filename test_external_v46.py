@@ -51,6 +51,56 @@ class External(unittest.TestCase):
         self.trace = trace
         return [e["url"] for e in events if e["result"] == "doctor_body"]
 
+    def test_job_detail_exact(self):
+        u = SITE + "?job=fertility-specialist"
+        self.web[SITE] = response('<a href="?job=fertility-specialist">医師募集</a>')
+        self.web[u] = response(DOC + '<a href="more/">医師募集</a>')
+        self.assertEqual(self.crawl(), [u])
+        self.assertNotIn(SITE + "more/", self.calls)
+
+    def test_reject_query_variants(self):
+        for q in ("job=x&job=y", "job=x&token=secret", "job=../", "job=", "id=42", "job=x%26y"):
+            self.assertFalse(v.document_exception(SITE, SITE + "?" + q, "医師募集"))
+        self.assertFalse(v.document_exception(SITE, SITE + "?job=x", "応募する"))
+        self.assertFalse(v.document_exception(SITE, SITE + "?job=x", "一般職募集"))
+
+    def test_job_robots(self):
+        u = SITE + "?job=doctor"
+        self.web[SITE] = response('<a href="?job=doctor">医師募集</a>')
+        self.web["https://jobs.example/robots.txt"] = robots("User-agent: *\nDisallow: /tenant/?job=doctor\n")
+        self.web[u] = response(DOC)
+        self.assertEqual(self.crawl(), [])
+        self.assertNotIn(u, self.calls)
+
+    def test_upload_pdf(self):
+        pdf = "https://jobs.example/wordpress/wp-content/uploads/2026/05/doctor.pdf"
+        self.web[SITE] = response('<a href="' + pdf + '">医師募集要項</a>')
+        self.web[pdf] = response(b"%PDF-fixture", "application/pdf")
+        with patch.object(v.cap, "parse_pdf", return_value=[dict(page=1, lines=["医師募集", "勤務地：架空総合病院"])]):
+            self.assertEqual(self.crawl(), [pdf])
+        self.assertFalse(v.document_exception(SITE, pdf, "応募用紙"))
+        self.assertFalse(v.document_exception(SITE, pdf.replace("jobs.", "other."), "医師募集"))
+
+    def test_tenant_listing(self):
+        base = "https://job-gear.net/example/"
+        detail = "https://job-gear.net/example2/AA01/MDkyujin_d.htm"
+        self.routes = [dict(route="external", chain=[ROOT, base])]
+        self.web[ROOT] = response(html(LINK.replace(SITE, base)))
+        self.web["https://job-gear.net/robots.txt"] = robots()
+        self.web[base] = response('<a href="' + detail + '">医師募集</a>')
+        self.web[detail] = response(DOC)
+        self.assertEqual(self.crawl(), [detail])
+        self.assertFalse(v.document_exception(base, detail.replace("example2", "other2"), "医師募集"))
+        self.assertFalse(v.document_exception(base, detail.replace("example2", "example22"), "医師募集"))
+
+    def test_no_unlinked_exception(self):
+        url = SITE + "?job=doctor"
+        self.web[url] = response(DOC)
+        t = v.Transport(self.api, set(), SITE, time.monotonic() + 100)
+        with self.assertRaises(v.live.Deferred):
+            t.fetch(url, "html")
+        self.assertNotIn(url, self.calls)
+
     def test_direct_and_merge(self):
         self.assertEqual(self.crawl(), [JOB])
         self.assertEqual(

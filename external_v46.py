@@ -26,6 +26,33 @@ PORTAL = re.compile(r"(^|[.-])(jobs?|recruit(?:ment)?|careers?|saiyou?)([.-]|$)"
 SAFE_REASONS = FOLLOW_REASONS | {"request_budget"}
 
 
+def document_exception(base, u, label):
+    """Exact fresh anchors only. Never authorize another host or an inferred href."""
+    a, b = urlsplit(base), urlsplit(u)
+    if (b.scheme != "https" or a.netloc != b.netloc or a.scheme != b.scheme
+            or not eligible(u, label) or "%25" in u.lower() or b.fragment
+            or canonical(u, u) != u or not rank(u, label, True)):
+        return ""
+    plain = b._replace(query="").geturl()
+    if not scope("https://" + b.netloc + "/", plain, kind_of(u), label):
+        return ""
+    if b.query:
+        if (kind_of(u) == "html" and re.fullmatch(r"job=[a-zA-Z0-9_-]{1,80}", b.query)
+                and scope(base, plain, "html", label)
+                and (dr.physician(label) or SPECIALTY.search(label))):
+            return "job"
+        return ""
+    if (kind_of(u) == "pdf" and dr.physician(label)
+            and re.fullmatch(r"/(?:wordpress/)?wp-content/uploads/\d{4}/\d{2}/[^/]+\.pdf", b.path, re.I)):
+        return "linked_pdf"
+    # Same portal, explicitly linked tenant listing. Require workplace proof downstream.
+    if (a.hostname == "job-gear.net" and re.fullmatch(r"/[a-z0-9_-]+/", a.path)
+            and b.path.startswith(a.path.rstrip("/") + "2/")
+            and b.path.lower().endswith(("/mdkyujin_d.htm", "/mlkyujin_l.htm"))):
+        return "linked_listing"
+    return ""
+
+
 def rank(u, label, inside=False):
     text = dr.norm(label) + " " + dr.location(u)
     if (
@@ -98,6 +125,14 @@ def plan(z, manifest, r):
 
 class Transport(cap.Transport):
     """Limit robots redirects to robots.txt. Capture migration hints without following."""
+
+    def allow_query(self, u):
+        return getattr(self, "approved_document", None) == u
+
+    def document_scope(self, u, kind):
+        return super().document_scope(u, kind) or (
+            self.allow_query(u) and kind == kind_of(u)
+        )
 
     def allowed(self, u):
         self.check_host = urlsplit(u).hostname
@@ -173,6 +208,7 @@ def assess(f, u, units, external):
 def explore(f, routes, api, denied, deadline, out):
     fid, root = f["facility_id"], f["website"]
     log, docs, transports, seen, queue = [], {}, {}, set(), {}
+    approved = {}
     remaining = cap.RAW_LIMIT
 
     def event(u, result, **extra):
@@ -190,7 +226,11 @@ def explore(f, routes, api, denied, deadline, out):
         t.requests = sum(len(x.trace) for x in transports.values())
         # Include network failures in the facility cap by stopping on any exception.
         kind = kind_of(u)
-        dest, at, _, body, text, page = t.fetch(u, kind)
+        t.approved_document = u if (base, u) in approved else None
+        try:
+            dest, at, _, body, text, page = t.fetch(u, kind)
+        finally:
+            t.approved_document = None
         if kind == "html":
             parser = cap.HTML(text)
             if parser.base_seen or parser.overflow:
@@ -297,7 +337,8 @@ def explore(f, routes, api, denied, deadline, out):
                 workplace=workplace,
                 external=base != root,
             )
-            if len(chain) < 6 and status != "conflicting_workplace":
+            if (len(chain) < 6 and status != "conflicting_workplace"
+                    and approved.get((base, u)) not in ("job", "linked_pdf")):
                 for v, l in doc["links"]:
                     if v not in chain and live.host(v) == live.host(base) and rank(v, l, True):
                         enqueue(base, doc, [v], True, chain + [doc["url"]], [(v, l)])
@@ -323,7 +364,12 @@ def explore(f, routes, api, denied, deadline, out):
                 target = u
             else:
                 if not scope(base, u, kind_of(u), l):
-                    continue
+                    exception = document_exception(base, u, l) if inside else ""
+                    if not exception:
+                        if inside and cap.public_lead(u) and not urlsplit(u).query:
+                            event(u, "path_manual", source=prev["url"])
+                        continue
+                    approved[base, u] = exception
                 target = base
             if live.host(u) in denied or "%25" in u.lower():
                 continue
@@ -425,6 +471,26 @@ def run(checkpoint, baseline, out, online=False):
         if re.search("redirect|gaierror|404", r["result"]["reason"])
     ]
     write(out / "migration_review.csv", migrations, ["facility_id", "website", "reason", "auto_update"])
+    covered = {a["facility_id"] for a in old if a["scope"] == "facility_site_review"
+               and a["review_tier"] in ("doctor_body", "doctor_navigation")}
+    manual = []
+    for fid, r in records.items():
+        reason = r["result"]["reason"]
+        f = r["facility"]
+        rows = [a for a in plans[fid] if a["route"].endswith("_manual")]
+        if reason and reason not in SAFE_REASONS:
+            rows.append({"route": "check_official_directory" if re.search(
+                "gaierror|404|^redirect_scope_review", reason) else "policy_or_identity_review",
+                "chain": [f["website"]]})
+        if not plans[fid] and not rows and fid not in covered:
+            rows.append({"route": "no_verified_route", "chain": [f["website"]]})
+        for route, target in sorted({(a["route"], a["chain"][-1]) for a in rows}):
+            manual.append(dict(facility_id=fid, name=f["name"], website=f["website"],
+                               reason=reason, route=route, candidate=target,
+                               lookup=f["name"] + " " + f.get("address", "") + " 公式サイト",
+                               auto_update=False))
+    write(out / "manual_review.csv", manual,
+          ["facility_id","name","website","reason","route","candidate","lookup","auto_update"])
     report = dict(
         checkpoint_sha=digest((Path(checkpoint) / "manifest.json").read_bytes()),
         planned=plans,
@@ -481,11 +547,21 @@ def run(checkpoint, baseline, out, online=False):
         for e in events:
             if e["result"] == "doctor_body" and any(live.host(u) in denied for u in e["chain"]):
                 e["result"] = "policy_quarantine"
+    redirects = [
+        dict(facility_id=fid, source=t["url"], destination=t["migration_manual"],
+             status=t["status"], auto_update=False)
+        for fid, trace in traces.items() for t in trace if t.get("migration_manual")
+    ]
+    write(out / "redirect_review.csv", redirects,
+          ["facility_id", "source", "destination", "status", "auto_update"])
     audit = dict(
         events=events,
         traces=traces,
         requests=sum(map(len, traces.values())),
         planned_facilities=sum(bool(rs) for rs in plans.values()),
+        automatic_facilities=sum(any(a["route"] in ("internal","external") for a in rs)
+                                 for rs in plans.values()),
+        manual_facilities=len({x["facility_id"] for x in manual}),
         attempted=len(traces),
         published=False,
     )
