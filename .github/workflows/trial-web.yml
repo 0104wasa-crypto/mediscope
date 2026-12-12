@@ -34,6 +34,7 @@ jobs:
           python3 -m py_compile trial_web.py
           node --check web_trial/trial_auth.js
           node --check map_ui/app.js
+          node tests/test_simple_map.js
           python3 -m unittest discover -s tests -p 'test_trial*.py' -v
           python3 -m unittest discover -s tests -p 'test_map*.py' -v
       - name: V5.0 private read-only full snapshot and browser checks
@@ -83,7 +84,7 @@ jobs:
       - name: Upload only data-free static web files
         uses: actions/upload-artifact@v4
         with:
-          name: Mediscope-V50-ID-login-shell
+          name: Mediscope-V50-simple-map-shell
           path: web_public/
           retention-days: 7
           if-no-files-found: error
