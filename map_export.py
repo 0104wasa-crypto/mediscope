@@ -96,6 +96,29 @@ def collect(api):
             f["source_inventory"].append({k:r.get(k) for k in ("url","source_state","policy_state","last_seen_at","reviewed_at")})
             count+=1
         meta["source_inventory_count"]=count
+    if os.environ.get("MEDISCOPE_V50_DB")=="1":
+        stations=[]
+        ids=set()
+        for r in read_all(api,"stations_v50","station_id,name,latitude,longitude,lines,operators,source_year","station_id",500):
+            if r["station_id"] in ids or r["source_year"]!=2025 or not (20<=r["latitude"]<=46 and 120<=r["longitude"]<=155): raise RuntimeError("invalid station")
+            ids.add(r["station_id"])
+            stations.append(dict(id=r["station_id"],name=r["name"],lat=r["latitude"],lon=r["longitude"],lines=r["lines"],operators=r["operators"]))
+        if len(stations)!=2422: raise RuntimeError("station count mismatch")
+        seen=set();matched=0;exact=0;named=0;staff=0
+        fields="facility_id,match_status,match_confidence,entity_name,entity_status,full_time_doctors,part_time_doctors,source_date,source_url,source_file"
+        for r in read_all(api,"facility_enrichment_v50",fields,"facility_id",500):
+            fid=r["facility_id"]
+            if fid not in byid or fid in seen: raise RuntimeError("invalid enrichment facility")
+            seen.add(fid);f=byid[fid]
+            conf=r["match_confidence"]
+            if conf not in ("exact","candidate","unmatched"): raise RuntimeError("invalid confidence")
+            f["enrichment_confidence"]=conf
+            if conf=="unmatched": continue
+            f.update(entity_name=r["entity_name"],entity_status=r["entity_status"],entity_source_url=r["source_url"],entity_source_date=r["source_date"],full_time_doctors=r["full_time_doctors"],part_time_doctors=r["part_time_doctors"],enrichment_match_method=r["match_status"],enrichment_source_file=r["source_file"])
+            matched+=1;exact+=conf=="exact";named+=bool(r["entity_name"]);staff+=r["part_time_doctors"] is not None
+        if seen!=set(byid) or matched!=23114 or exact!=14521 or named!=13589 or staff!=11402: raise RuntimeError("enrichment coverage mismatch")
+        meta.update(version="5.0",stations=stations,station_source="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2025.html",station_edition="2025",entity_data_loaded=True,entity_matched=matched,entity_named=named,enrichment_exact=exact,staff_data_loaded=True,staff_source_date="2026-12-01")
+        return dict(meta=meta,facilities=facilities)
     return enrich(dict(meta=meta,facilities=facilities))
 
 def json_script(value):
