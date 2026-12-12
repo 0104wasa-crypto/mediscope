@@ -165,7 +165,85 @@ class Transport(cap.Transport):
         return status, headers, b
 
 
-def assess(f, u, units, external):
+def address_without_prefecture(f, text):
+    """Keep the entire municipality and lot number. Never strip building or room."""
+    from structured_evidence_v13 import address_key
+    pref = f.get("prefecture", "")
+    addr = address_key(f.get("address", ""))
+    if not pref or not addr.startswith(pref):
+        return False
+    local = addr[len(pref):]
+    if len(local) < 10 or not re.search(r"[市区町村].*\d", local):
+        return False
+    return bool(re.search(r"(?<![都道府県])" + re.escape(local) + r"(?![\d-])", address_key(text)))
+
+
+def verified_home(f, text):
+    ev = identity_evidence(f, text)
+    return ev["name"] and (ev["supported"] or address_without_prefecture(f, text))
+
+
+def new_evidence(f, units, direct, body=""):
+    """A linked recruitment site establishes page relevance, never a job placement."""
+    rows = [dr.norm(x.get("text")) for x in units]
+    aliases = name_aliases(f["name"])
+    signals = []
+    for j, row in enumerate(rows):
+        if WORK.match(row):
+            if WORK.fullmatch(row.rstrip(" :：|")):
+                # Ignore only the explicit search widget, not a different job location.
+                if rows[j+1:j+4] == ["雇用形態", "キーワード", "検索する"]:
+                    continue
+                value = rows[j+1] if j+1 < len(rows) else ""
+            else:
+                value = WORK.sub("", row, count=1).lstrip(" :|")
+            m = re.fullmatch(r"【([^】]+)】\s*(.+)", value)
+            if not (keyname(value) in aliases or
+                    (m and keyname(m[1]) in aliases and (
+                        identity_evidence(f, m[2])["address"] or address_without_prefecture(f, m[2])))):
+                return ""
+            signals.append("勤務地 " + value)
+        elif re.match(r"^(施設名|採用施設)\s*[:|]", row):
+            name = keyname(re.split(r"[:|]", row, maxsplit=1)[1])
+            # A joined legal name may lose the prefix only with full name + address.
+            ev = identity_evidence(f, body or " ".join(rows))
+            full = keyname(f["name"])
+            prefix = full[:-len(name)] if name else ""
+            if name not in aliases and not (
+                len(name) >= 4 and full.endswith(name) and re.fullmatch(
+                    r"(?:社会|特定)?医療法人(?:社団|財団)?.{1,20}会", prefix)
+                and ev["name"] and ev["address"]
+            ):
+                return ""
+            if any(re.match(r"^(応募資格|勤務形態|募集状況|職種)\s*[:|]", s) for s in rows):
+                signals.append(row)
+            else:
+                return ""
+    if signals:
+        return " | ".join(signals)[:450]
+    if direct and len(rows) > 1:
+        for row in rows:
+            m = re.fullmatch(r"(.+?)の医師採用(?:WEB|公式)?サイト(?:を開設しました。?)?", row, re.I)
+            if m and keyname(m[1]) in aliases and any(
+                keyname(other).startswith(m[1] + "で") for other in rows
+            ):
+                return row
+    return ""
+
+
+def route_score(priority, u, label, external, depth, tail):
+    # Advance short official paths to physician portals before generic menus.
+    end = dr.location(tail[-1] if tail else u)
+    if tail and dr.physician(end):
+        priority = max(priority, 5)
+    if priority == 5 and dr.physician(dr.norm(label)):
+        priority = 6
+    if re.search(r"問診票|健診申込|questionnaire|/departments?/|/rehabilitation/", end, re.I) and not dr.physician(label):
+        priority = 1
+    return priority, int(external), -depth
+
+
+def assess(f, u, units, external, direct=False, body=""):
     """Local workplace evidence only. An organization directory cannot bind a job."""
     quote = next(
         (
@@ -185,6 +263,12 @@ def assess(f, u, units, external):
         quote = next(iter(signal({"units": units})["doctor_role_quotes"]), "")
     if not quote:
         return "navigation", "", ""
+    if external:
+        evidence = new_evidence(f, units, direct, body)
+        if evidence:
+            return "doctor_body", quote, evidence
+        if any(re.match(r"^(施設名|採用施設)\s*[:|]", dr.norm(x["text"])) for x in units):
+            return "organization_only", quote, ""
     places = []
     for i, x in enumerate(units):
         s = dr.norm(x.get("text"))
@@ -265,8 +349,7 @@ def explore(f, routes, api, denied, deadline, out):
 
     def run():
         start = get(root, canonical(root, root))
-        ev = identity_evidence(f, start["body"])
-        if not (ev["name"] and ev["supported"]):
+        if not verified_home(f, start["body"]):
             for v, l in [
                 (v, l)
                 for v, l in start["links"]
@@ -274,8 +357,7 @@ def explore(f, routes, api, denied, deadline, out):
                 and scope(root, v, "html", l)
                 and kind_of(v) == "html"
             ][:2]:
-                ev = identity_evidence(f, get(root, v)["body"])
-                if ev["name"] and ev["supported"]:
+                if verified_home(f, get(root, v)["body"]):
                     break
             else:
                 raise live.Deferred("fresh_identity_review")
@@ -315,7 +397,10 @@ def explore(f, routes, api, denied, deadline, out):
                 else:
                     event(u, "changed_source_review")
                 continue
-            status, quote, workplace = assess(f, doc["url"], doc["units"], base != root)
+            status, quote, workplace = assess(
+                f, doc["url"], doc["units"], base != root,
+                live.host(prev["url"]) == live.host(root), doc["body"]
+            )
             if (
                 kind_of(u) == "pdf"
                 and base != root
@@ -374,7 +459,7 @@ def explore(f, routes, api, denied, deadline, out):
             if live.host(u) in denied or "%25" in u.lower():
                 continue
             key = (target, u, tuple(steps[1:]))
-            score = (priority, int(target != root), -len(chain))
+            score = route_score(priority, u, l, target != root, len(chain), steps[1:])
             if key not in queue or queue[key][0] < score:
                 queue[key] = (score, target, prev, l, steps[1:], chain)
             return
