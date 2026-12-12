@@ -32,18 +32,26 @@ def run(shadow, out):
     for e in audit["events"]:
         fid = e["facility_id"]
         f = master[fid]
-        if e["result"] not in ("organization_only", "conflicting_workplace"):
+        if e["result"] not in ("organization_only", "conflicting_workplace", "navigation"):
             continue
         if not e.get("external") or v.kind_of(e["url"]) != "html":
             continue
         if e["source"] == e["url"] or e["chain"][-1] != e["url"]:
             continue  # no promotions from self-links or redirects
         v.require(e["chain"][-2:] == [e["source"], e["url"]], "source mismatch")
-        raw_doc(root, fid, e["source_sha"])
+        src = raw_doc(root, fid, e["source_sha"])
         b = raw_doc(root, fid, e["sha"])
         try:
             page = v.cap.StructuredPageV23(b.decode("utf-8-sig"))
         except UnicodeDecodeError:
+            continue
+        if e["result"] == "navigation":
+            job = v.main_office_job(f, e["url"], e["label"], page.structure.units, page.all_text)
+            if job:
+                links = v.fresh_edges(e["source"], src.decode("utf-8-sig"))
+                v.require((e["url"], e["label"]) in links, "unverified job label")
+                events.append(dict(e, result="doctor_body", quote=job[0], workplace=job[1],
+                                   prior_result=e["result"], source_run="v461"))
             continue
         proof = v.new_evidence(f, page.structure.units,
                                v.live.host(f["website"]) == v.live.host(e["source"]), page.all_text)
