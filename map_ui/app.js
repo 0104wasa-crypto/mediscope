@@ -74,13 +74,108 @@ function options(id,values){for(const [v,label] of values){const o=el("option",l
 function checks(id,items){for(const [v,label] of items){const l=el("label"),input=el("input");input.type="checkbox";input.value=v;input.checked=true;l.append(input,document.createTextNode(" "+label));$(id).append(l)}}
 const picked=id=>Array.from($(id).querySelectorAll("input:checked"),x=>x.value);
 const selected=id=>Array.from($(id).selectedOptions,x=>x.value).filter(Boolean);
+
+// V5.2 mapping: exact approved source labels; no substring-based clinical inference.
+const specialtySections=[
+  [
+    "内科系",
+    {
+      "一般内科": "内科|一般内科|総合内科",
+      "消化器内科": "消化器内科|消化器科|胃腸内科|胃腸科|肝臓内科|消化器内視鏡内科",
+      "循環器内科": "循環器内科|循環器科|心臓内科|心臓血管内科",
+      "呼吸器内科": "呼吸器内科|呼吸器科|老年・呼吸器内科",
+      "糖尿病内科": "糖尿病内科|糖尿病科|糖尿病・代謝内科|糖尿病・内分泌内科",
+      "内分泌・代謝内科": "内分泌内科|甲状腺内科|代謝・内分泌内科|代謝内科|脂質代謝内科|糖尿病・代謝内科|糖尿病・内分泌内科",
+      "腎臓内科": "腎臓内科",
+      "脳神経内科": "脳神経内科|神経内科|老年神経内科",
+      "血液内科": "血液内科|血液・腫瘍内科",
+      "腫瘍内科": "腫瘍内科|血液・腫瘍内科",
+      "心療内科": "心療内科|老年心療内科",
+      "老年内科": "老年内科|高齢者内科|老年・呼吸器内科|老年神経内科",
+      "膠原病内科": "膠原病内科|膠原病リウマチ内科|リウマチ膠原病内科",
+      "感染症内科": "感染症内科|感染症科|性感染症内科",
+      "漢方内科": "漢方内科",
+      "その他内科": "女性内科|美容内科|気管食道内科"
+    }
+  ],
+  [
+    "外科系",
+    {
+      "一般外科": "外科|一般外科",
+      "消化器外科": "消化器外科|胃腸外科|肝臓外科|大腸外科|大腸・肛門外科|肝臓・胆のう・膵臓外科|胆のう外科|膵臓外科|食道外科|腹部外科|消化器・移植外科|消化器内視鏡外科",
+      "整形外科": "整形外科|小児整形外科",
+      "脳神経外科": "脳神経外科|脳外科|脳・血管外科",
+      "心臓血管外科": "心臓血管外科|心臓外科|循環器外科",
+      "呼吸器外科": "呼吸器外科",
+      "乳腺外科": "乳腺外科|女性乳腺外科|乳腺・内分泌外科",
+      "形成外科": "形成外科",
+      "美容外科": "美容外科",
+      "肛門外科": "肛門外科|大腸・肛門外科|肛門科",
+      "小児外科": "小児外科",
+      "血管外科": "血管外科|透析・血管外科",
+      "その他外科": "移植外科|消化器・移植外科|腫瘍外科|腎臓外科|甲状腺外科|頭頸部外科|胸部外科|気管食道外科"
+    }
+  ],
+  [
+    "その他専門科",
+    {
+      "精神科": "精神科|精神神経科|児童精神科|思春期精神科|老年精神科",
+      "小児科": "小児科|小児アレルギー科|小児循環器内科|小児腎臓内科|新生児内科|小児神経内科|小児神経科",
+      "小児神経科": "小児神経科|小児神経内科",
+      "皮膚科": "皮膚科|小児皮膚科|頭部皮膚科|皮膚泌尿器科",
+      "美容皮膚科": "美容皮膚科",
+      "泌尿器科": "泌尿器科|女性泌尿器科|男性泌尿器科|小児泌尿器科|神経泌尿器科|腎臓・泌尿器科|皮膚泌尿器科",
+      "産婦人科・産科": "産婦人科|産科|産婦人科(生殖医療)",
+      "婦人科": "婦人科|産婦人科|産婦人科(生殖医療)",
+      "眼科": "眼科|小児眼科",
+      "耳鼻咽喉科": "耳鼻いんこう科|小児耳鼻いんこう科|頭頸部・耳鼻いんこう科|気管食道・耳鼻いんこう科",
+      "リハビリテーション科": "リハビリテーション科",
+      "麻酔科": "麻酔科",
+      "放射線科": "放射線科|放射線診断科|放射線治療科|腫瘍放射線科",
+      "病理診断科": "病理診断科",
+      "総合診療科": "総合診療科|家庭医療",
+      "救急科": "救急科",
+      "緩和ケア科": "緩和ケア内科|緩和ケア外科|緩和ケア科",
+      "リウマチ科": "リウマチ科|リウマチ内科|リウマチ膠原病内科|膠原病リウマチ内科",
+      "アレルギー科": "アレルギー科|アレルギー疾患内科|小児アレルギー科",
+      "ペインクリニック": "ペインクリニック内科|ペインクリニック外科|疼痛緩和内科",
+      "臨床検査科": "臨床検査科",
+      "その他専門科": "神経科|気管食道科|乳腺科|乳腺内科|肛門内科"
+    }
+  ]
+];
+const specialtyGroups=Object.fromEntries(specialtySections.flatMap(([name,items])=>Object.entries(items).map(([label,raw])=>[label,raw.split("|")])));
+const serviceGroups={
+  "dialysis_related": [
+    "人工透析",
+    "人工透析内科|人工透析外科|透析外科|透析科|腎臓・透析科|透析・血管外科"
+  ],
+  "endoscopy_related": [
+    "内視鏡",
+    "内視鏡内科|内視鏡外科|内視鏡科|消化器内視鏡内科|消化器内視鏡外科|消化器内視鏡科"
+  ],
+  "home_visit_named": [
+    "訪問診療",
+    ""
+  ],
+  "health_check_named": [
+    "健診・人間ドック",
+    "健診科"
+  ]
+};
+const dentalLabels=new Set(["歯科","小児歯科","小児矯正歯科","矯正歯科","歯科口腔外科"]);
+const knownRawLabels=new Set([...Object.values(specialtyGroups).flat(),...Object.values(serviceGroups).flatMap(([name,raw])=>raw?raw.split("|"):[]),...dentalLabels]);
+const matchesService=(f,k)=>arr(f.function_candidate_keys).includes(k)||(serviceGroups[k]&&serviceGroups[k][1]!==""&&has(f.specialty_labels,serviceGroups[k][1].split("|")));
+let groupSelection=new Set(),serviceSelection=new Set(),draftGroups=new Set(),draftServices=new Set(),draftRaw=new Set();
+const chosenNames=()=>[...groupSelection,...selected("specialties"),...Array.from(serviceSelection,k=>serviceGroups[k][0])];
+
 const specialties=Array.from(new Set(facilities.flatMap(f=>arr(f.specialty_labels)))).sort((a,b)=>a.localeCompare(b,"ja"));
 checks("pref",prefs.map(x=>[x,x]));checks("types",Object.entries(types));checks("states",Object.entries(states).map(([k,v])=>[k,v.label]));
-options("specialties",specialties.map(x=>[x,x]));options("jobSpecialty",specialties.map(x=>[x,x]));
-options("function",Object.entries(functions));options("jobDay",["月曜","火曜","水曜","木曜","金曜","土曜","日曜"].map(x=>[x,x]));
+options("specialties",specialties.filter(x=>!dentalLabels.has(x)).map(x=>[x,x]));options("jobSpecialty",specialties.map(x=>[x,x]));
+options("function",Object.entries(functions).filter(([k])=>["hemodialysis_named","peritoneal_dialysis_named","endoscopy_exam_named"].includes(k)));options("jobDay",["月曜","火曜","水曜","木曜","金曜","土曜","日曜"].map(x=>[x,x]));
 for(const [k,v] of Object.entries(states)){const n=el("span");n.append(dot(k),document.createTextNode(v.label));$("legend").append(n)}
 $("snapshot").textContent="データ生成 "+date(data.meta.generated_at)+" JST";
-if($("versionLabel"))$("versionLabel").textContent=data.meta.staff_data_loaded?"5.1":String(data.meta.version||"0.9.1");
+if($("versionLabel"))$("versionLabel").textContent=data.meta.staff_data_loaded?"5.2":String(data.meta.version||"0.9.1");
 facilities.forEach(f=>{f._key=norm(f.name+" "+f.address+" "+f.prefecture);});
 let filtered=[],visible=[],pageNo=0,clusterIDs=null,selectedId=null,map=null,layer=null,tiles=null,tilesOn=!TEST,lastFilter=null;
 const pageSize=50;
@@ -102,27 +197,69 @@ function buildTouchChoices(selectId,containerId){
    container.append(label);
  }
 }
+
 function syncTouchChoices(){
- for(const [selectId,containerId] of [["specialties","specialtyPicker"],["jobDay","dayChoices"]]){
-   const selectedValues=new Set(selected(selectId));
-   for(const box of $(containerId).querySelectorAll("input"))box.checked=selectedValues.has(box.value);
- }
- const count=selected("specialties").length;
- $("specCount").textContent=count?nf(count)+"診療科を選択中":"全診療科";
- const query=norm($("specialtyFind").value);
- for(const label of $("specialtyPicker").querySelectorAll("label")){const box=label.querySelector("input");label.hidden=!box.checked&&!norm(box.value).includes(query)}
+ const days=new Set(selected("jobDay"));
+ for(const box of $("dayChoices").querySelectorAll("input"))box.checked=days.has(box.value);
+ const names=chosenNames();
+ $("specCount").textContent=names.length?nf(names.length)+"項目を選択中":"診療科を選択";
+ $("specSummary").textContent=(names.length?names.slice(0,3).join("・")+(names.length>3?" ほか"+(names.length-3)+"項目":""):"すべての診療科・診療機能")+($("unknownSpec").checked?"（拡張）":"");
 }
-buildTouchChoices("specialties","specialtyPicker");
+const pickerGroups=[];
+function makeSpecOption(container,label,value,setFn,aliases=[]){
+ const row=el("label"),box=el("input");box.type="checkbox";box.value=value;row.append(box,document.createTextNode(label));
+ row.dataset.search=norm([label,...aliases].join(" "));container.append(row);
+ box.addEventListener("change",()=>{const set=setFn();if(box.checked)set.add(value);else set.delete(value);syncDraft()});
+ return {row,box,setFn};
+}
+const draftOptions=[];
+for(const [key,[label,raw]] of Object.entries(serviceGroups))draftOptions.push(makeSpecOption($("functionPicker"),label,key,()=>draftServices,raw.split("|")));
+for(const [section,items] of specialtySections){
+ const group=el("section",undefined,"spec-group"),head=el("div",undefined,"spec-group-head"),all=el("input"),label=el("label"),toggle=el("button","折りたたむ"),container=el("div",undefined,"spec-options");
+ all.type="checkbox";label.append(all,document.createTextNode(section+" 全て"));toggle.type="button";toggle.setAttribute("aria-expanded","true");
+ head.append(label,toggle);group.append(head,container);$("specialtyPicker").append(group);
+ const names=Object.keys(items),options=[];
+ for(const [name,raw] of Object.entries(items)){const o=makeSpecOption(container,name,name,()=>draftGroups,raw.split("|"));options.push(o);draftOptions.push(o)}
+ const entry={group,container,all,toggle,names,options,expanded:true};pickerGroups.push(entry);
+ all.addEventListener("change",()=>{for(const name of names)if(all.checked)draftGroups.add(name);else draftGroups.delete(name);syncDraft()});
+ toggle.addEventListener("click",()=>{entry.expanded=!entry.expanded;syncDraft()});
+}
+for(const name of specialties.filter(x=>!dentalLabels.has(x)))draftOptions.push(makeSpecOption($("rawSpecPicker"),name,name,()=>draftRaw));
+function syncDraft(){
+ const query=norm($("specialtyFind").value);
+ for(const o of draftOptions){o.box.checked=o.setFn().has(o.box.value);o.row.hidden=Boolean(query&&!o.box.checked&&!o.row.dataset.search.includes(query))}
+ for(const g of pickerGroups){
+  const n=g.names.filter(x=>draftGroups.has(x)).length;g.all.checked=n===g.names.length;g.all.indeterminate=n>0&&n<g.names.length;
+  g.group.hidden=Boolean(query&&g.options.every(x=>x.row.hidden));g.container.hidden=!g.expanded&&!query;g.toggle.textContent=g.container.hidden?"展開":"折りたたむ";g.toggle.setAttribute("aria-expanded",String(!g.container.hidden));
+ }
+ $("draftSpecCount").textContent=nf(draftGroups.size+draftServices.size+draftRaw.size)+"項目を選択中";
+}
+function openSpecialty(){
+ draftGroups=new Set(groupSelection);draftServices=new Set(serviceSelection);draftRaw=new Set(selected("specialties"));
+ $("specialtyFind").value="";$("expandedSpec").checked=$("unknownSpec").checked;$("standardSpec").checked=!$("unknownSpec").checked;
+ for(const g of pickerGroups)g.expanded=true;
+ syncDraft();$("specialtyDialog").showModal();$("specialtyFind").focus();
+}
+$("openSpecialty").addEventListener("click",openSpecialty);
+$("cancelSpecialty").addEventListener("click",()=>$("specialtyDialog").close());
+$("specialtyDialog").addEventListener("close",()=>$("openSpecialty").focus());
+$("clearSpecs").addEventListener("click",()=>{draftGroups.clear();draftServices.clear();draftRaw.clear();$("specialtyFind").value="";syncDraft()});
+$("applySpecialty").addEventListener("click",()=>{
+ groupSelection=new Set(draftGroups);serviceSelection=new Set(draftServices);
+ for(const o of $("specialties").options)o.selected=draftRaw.has(o.value);
+ $("unknownSpec").checked=$("expandedSpec").checked;
+ $("specialtyDialog").close();applyFilters();
+});
 buildTouchChoices("jobDay","dayChoices");
 for(const [id,view] of [["tabFilters","filters"],["tabMap","map"],["tabResults","results"],["showMap","map"],["showResults","results"]]){
  $(id).addEventListener("click",()=>{setView(view);if(id==="showMap")fit()});
 }
-$("clearSpecs").addEventListener("click",()=>{for(const o of $("specialties").options)o.selected=false;applyFilters()});
+
 mobile.addEventListener("change",()=>setView(currentView,false));
 setView("map",false);
 function criteria(){
  return {partMin:$("partMin").value===""?null:Number($("partMin").value),fullMin:$("fullMin").value===""?null:Number($("fullMin").value),unknownStaff:$("unknownStaff").checked,candidateStaff:$("candidateStaff").checked,entity:"",includeUnknownEntity:true,station:stationById.get($("stationSelect").value)||null,radius:Number($("stationRadius").value),includeUnknownDistance:$("unknownDistance").checked,key:norm($("keyword").value),prefs:picked("pref"),types:picked("types"),states:picked("states"),
- specs:selected("specialties"),includeUnknownSpec:$("unknownSpec").checked,func:$("function").value,includeUnknownFunc:$("unknownFunction").checked,
+ specs:[...new Set([...selected("specialties"),...Array.from(groupSelection).flatMap(x=>specialtyGroups[x]||[])])],serviceKeys:[...serviceSelection],includeUnknownSpec:$("unknownSpec").checked,func:$("function").value,includeUnknownFunc:$("unknownSpec").checked,
  hasLinks:$("hasLinks").checked,employment:$("jobEmployment").value,jobSpec:$("jobSpecialty").value,days:selected("jobDay"),
  unknownJob:$("unknownJob").checked,recentOnly:$("jobRecent").checked};
 }
@@ -148,7 +285,7 @@ function match(f,q){
  }
  if(q.station){if(validCoord(f)){km=haversineKm(q.station.lat,q.station.lon,f.latitude,f.longitude);distance=km<=q.radius?"match":"mismatch"}else distance="unknown";if(distance==="mismatch"||(distance==="unknown"&&!q.includeUnknownDistance))return null}
  if(q.specs.length){spec=has(f.specialty_labels,q.specs)?"match":f.quality_status!=="indexed"?"unknown":"mismatch";if(spec==="mismatch"||(spec==="unknown"&&!q.includeUnknownSpec))return null}
- if(q.func){func=arr(f.function_candidate_keys).includes(q.func)?"match":"unknown";if(func==="unknown"&&!q.includeUnknownFunc)return null}
+ if(q.serviceKeys?.length||q.func){const serviceOK=!q.serviceKeys?.length||q.serviceKeys.some(k=>matchesService(f,k));const detailOK=!q.func||arr(f.function_candidate_keys).includes(q.func);func=serviceOK&&detailOK?"match":"unknown";if(func==="unknown"&&!q.includeUnknownFunc)return null}
  if(q.employment||q.jobSpec||q.days.length||q.recentOnly){
    const results=f.jobs.map(j=>jobMatch(j,q));
    job=results.includes("match")?"match":results.includes("unknown")||(!f.jobs.length&&!q.recentOnly)?"unknown":"mismatch";
@@ -159,7 +296,7 @@ function match(f,q){
 function applyFilters(){
  syncTouchChoices();lastFilter=criteria();clusterIDs=null;pageNo=0;
  filtered=facilities.map(f=>match(f,lastFilter)).filter(Boolean);
- const summary=[];if(lastFilter.key)summary.push($("keyword").value.trim());if(lastFilter.station)summary.push(lastFilter.station.name+"駅 "+lastFilter.radius+"km以内");const chosen=selected("specialties");if(chosen.length)summary.push(chosen.slice(0,2).join("・")+(chosen.length>2?" ほか"+(chosen.length-2)+"科":""));if(lastFilter.types.length===1)summary.push(types[lastFilter.types[0]]);if(lastFilter.partMin!==null)summary.push("非常勤 "+lastFilter.partMin+"人以上");if(lastFilter.fullMin!==null)summary.push("常勤 "+lastFilter.fullMin+"人以上");if(lastFilter.states.length!==4)summary.push("採用情報 "+lastFilter.states.length+"分類");if(lastFilter.prefs.length!==4)summary.push(lastFilter.prefs.join("・")||"都県なし");if(lastFilter.hasLinks)summary.push("採用リンクあり");if(lastFilter.employment||lastFilter.jobSpec||lastFilter.days.length||lastFilter.recentOnly)summary.push("求人条件あり");$("activeFilters").textContent=summary.length?summary.join(" / "):"すべての施設";
+ const summary=[];if(lastFilter.key)summary.push($("keyword").value.trim());if(lastFilter.station)summary.push(lastFilter.station.name+"駅 "+lastFilter.radius+"km以内");const chosen=chosenNames();if(chosen.length)summary.push(chosen.slice(0,2).join("・")+(chosen.length>2?" ほか"+(chosen.length-2)+"項目":""));if(lastFilter.func)summary.push(functions[lastFilter.func]);if(lastFilter.includeUnknownSpec&&(chosen.length||lastFilter.func))summary.push("拡張検索");if(lastFilter.types.length===1)summary.push(types[lastFilter.types[0]]);if(lastFilter.partMin!==null)summary.push("非常勤 "+lastFilter.partMin+"人以上");if(lastFilter.fullMin!==null)summary.push("常勤 "+lastFilter.fullMin+"人以上");if(lastFilter.states.length!==4)summary.push("採用情報 "+lastFilter.states.length+"分類");if(lastFilter.prefs.length!==4)summary.push(lastFilter.prefs.join("・")||"都県なし");if(lastFilter.hasLinks)summary.push("採用リンクあり");if(lastFilter.employment||lastFilter.jobSpec||lastFilter.days.length||lastFilter.recentOnly)summary.push("求人条件あり");$("activeFilters").textContent=summary.length?summary.join(" / "):"すべての施設";
  drawMap();renderList();
 }
 function fit(){
@@ -290,10 +427,10 @@ function openDetail(f,pan){
 function closeDetail(){$("detail").classList.remove("open");$("detail").setAttribute("aria-hidden","true");selectedId=null;renderList()}
 function reset(){
  $("keyword").value="";$("specialtyFind").value="";$("stationFind").value="";$("stationSelect").value="";$("stationRadius").value="5";$("unknownDistance").checked=false;$("partMin").value="";$("fullMin").value="";$("unknownStaff").checked=true;$("candidateStaff").checked=true;stationOptions();for(const id of ["pref","types","states"])for(const e of $(id).querySelectorAll("input"))e.checked=true;
- for(const o of $("specialties").options){o.selected=false;o.hidden=false}
+ groupSelection.clear();serviceSelection.clear();draftGroups.clear();draftServices.clear();draftRaw.clear();for(const o of $("specialties").options){o.selected=false;o.hidden=false}
  for(const id of ["function","jobEmployment","jobSpecialty"])$(id).value="";
  for(const o of $("jobDay").options)o.selected=false;
- for(const id of ["unknownSpec","unknownFunction","unknownJob"])$(id).checked=true;
+ $("unknownSpec").checked=false;$("unknownJob").checked=true;
  for(const id of ["hasLinks","viewport","jobRecent"])$(id).checked=false;
  $("sort").value="state";closeDetail();applyFilters();fit();
 }
@@ -324,8 +461,8 @@ $("clearCluster").addEventListener("click",()=>{clusterIDs=null;pageNo=0;renderL
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closeDetail()});
 let timer; $("keyword").addEventListener("input",()=>{clearTimeout(timer);timer=setTimeout(()=>{timer=null;applyFilters()},160)});
 $("exportCsv").addEventListener("click",exportCSV);
-$("specialtyFind").addEventListener("input",syncTouchChoices);
-for(const id of ["partMin","fullMin","unknownStaff","candidateStaff","stationSelect","stationRadius","unknownDistance","pref","types","states","specialties","unknownSpec","function","unknownFunction","hasLinks","jobEmployment","jobSpecialty","jobDay","unknownJob","jobRecent"])$(id).addEventListener("change",applyFilters);
+$("specialtyFind").addEventListener("input",syncDraft);
+for(const id of ["partMin","fullMin","unknownStaff","candidateStaff","stationSelect","stationRadius","unknownDistance","pref","types","states","specialties","unknownSpec","function","hasLinks","jobEmployment","jobSpecialty","jobDay","unknownJob","jobRecent"])$(id).addEventListener("change",applyFilters);
 setupMap();applyFilters();
 if(TEST){
  try{
@@ -349,8 +486,16 @@ if(TEST){
    const a={employment_labels:["非常勤"],weekday_labels:["月曜"],job_specialty_labels:[]},b={employment_labels:["常勤"],weekday_labels:["土曜"],job_specialty_labels:[]},q={employment:"非常勤",days:["土曜"],jobSpec:"",recentOnly:false};
    assert(jobMatch(a,q)==="mismatch"&&jobMatch(b,q)==="mismatch","no cross-block inference");
    reset();assert(filtered.length===25997,"reset");
-   const touch=Array.from($("specialtyPicker").querySelectorAll("input")).find(x=>x.value==="消化器内科");touch.click();assert(selected("specialties").includes("消化器内科")&&filtered.length<25997,"touch specialty selection");$("clearSpecs").click();assert(filtered.length===25997,"touch specialty clear");
-   $("specialtyFind").value="消化器";syncTouchChoices();assert(Array.from($("specialtyPicker").querySelectorAll("label")).some(x=>x.hidden),"specialty search");$("specialtyFind").value="";syncTouchChoices();
+   if(mobile.matches)setView("filters");
+   $("openSpecialty").click();assert($("specialtyDialog").open,"V52 dialog opens");
+   const touch=Array.from($("specialtyPicker").querySelectorAll("input")).find(x=>x.value==="消化器内科");
+   touch.click();assert(draftGroups.has("消化器内科")&&filtered.length===25997,"V52 draft does not change results");
+   $("specialtyFind").value="胃腸内科";syncDraft();assert(!touch.closest("label").hidden,"V52 aliases search");
+   $("specialtyFind").value="消化器";syncDraft();assert(Array.from($("specialtyPicker").querySelectorAll(".spec-options label")).some(x=>x.hidden),"V52 search filters options");
+   $("applySpecialty").click();assert(!$("specialtyDialog").open&&groupSelection.has("消化器内科")&&filtered.length===4721,"V52 group apply");
+   $("openSpecialty").click();$("clearSpecs").click();$("cancelSpecialty").click();assert(groupSelection.has("消化器内科")&&filtered.length===4721,"V52 cancel retains filters");
+   $("openSpecialty").click();$("clearSpecs").click();$("applySpecialty").click();assert(filtered.length===25997,"V52 clear applies");
+   if(mobile.matches)setView("map");
    if(new URLSearchParams(location.search).get("mobile")==="1"){assert(mobile.matches,"mobile viewport");$("tabFilters").click();assert(document.body.dataset.view==="filters"&&getComputedStyle(document.querySelector(".map-area")).display==="none","mobile filter tab");$("showResults").click();assert(document.body.dataset.view==="results"&&getComputedStyle($("exportCsv")).display!=="none","mobile list CSV");$("tabMap").click();assert(document.body.dataset.view==="map"&&map.getSize().x>0,"mobile map resize");assert(document.documentElement.scrollWidth<=innerWidth+1,"mobile no horizontal overflow")}
    const missing=facilities.find(f=>!validCoord(f));openDetail(missing,false);assert(!$("detailBody").textContent.includes("座標未取得")&&$("detailTitle").textContent===missing.name,"missing coordinate facility retained without exposing coordinates");closeDetail();
    if(new URLSearchParams(location.search).get("v50")==="1"){
@@ -401,6 +546,36 @@ if(TEST){
      const primary=getComputedStyle($("exportCsv"));assert(primary.backgroundColor==="rgb(7, 106, 112)"&&primary.color==="rgb(255, 255, 255)","V51 CSV contrast");
      assert($("activeFilters").textContent.includes("東神奈川")&&$("activeFilters").textContent.includes("非常勤"),"V51 filter summary");
      reset();assert(filtered.length===25997,"V50 reset");
+     assert(specialties.length===160&&knownRawLabels.size===160&&specialties.every(x=>knownRawLabels.has(x)),"V52 full source mapping");
+     assert(Object.keys(specialtyGroups).length===51&&Object.keys(serviceGroups).length===4,"V52 category count");
+     const expectedGroups={"一般内科":14782,"消化器内科":4721,"循環器内科":3907,"呼吸器内科":2368,"糖尿病内科":1782,"内分泌・代謝内科":1051,"腎臓内科":818,"脳神経内科":1394,"血液内科":317,"腫瘍内科":156,"心療内科":1847,"老年内科":255,"膠原病内科":11,"感染症内科":252,"漢方内科":381,"その他内科":123,"一般外科":3122,"消化器外科":593,"整形外科":3811,"脳神経外科":1133,"心臓血管外科":352,"呼吸器外科":275,"乳腺外科":583,"形成外科":1195,"美容外科":687,"肛門外科":902,"小児外科":179,"血管外科":149,"その他外科":98,"精神科":2888,"小児科":5033,"小児神経科":18,"皮膚科":4797,"美容皮膚科":1308,"泌尿器科":1813,"産婦人科・産科":1118,"婦人科":1744,"眼科":2694,"耳鼻咽喉科":1980,"リハビリテーション科":3143,"麻酔科":884,"放射線科":999,"病理診断科":236,"総合診療科":14,"救急科":292,"緩和ケア科":321,"リウマチ科":1258,"アレルギー科":2646,"ペインクリニック":264,"臨床検査科":103,"その他専門科":305};
+     const baseCriteria=criteria();
+     for(const [label,n] of Object.entries(expectedGroups)){
+       const result=facilities.filter(f=>match(f,{...baseCriteria,specs:specialtyGroups[label]}));
+       assert(result.length===n,"V52 group "+label+" expected "+n+" actual "+result.length);
+     }
+     const expectedServices={dialysis_related:503,endoscopy_related:606,home_visit_named:16,health_check_named:16};
+     for(const [key,n] of Object.entries(expectedServices)){
+       const result=facilities.filter(f=>match(f,{...baseCriteria,serviceKeys:[key]}));
+       assert(result.length===n,"V52 service "+key+" expected "+n+" actual "+result.length);
+     }
+     assert(!matchesService({specialty_labels:["腎臓内科","泌尿器科"],function_candidate_keys:[]},"dialysis_related"),"V52 no dialysis inference");
+     assert(!matchesService({specialty_labels:["消化器内科","胃腸内科"],function_candidate_keys:[]},"endoscopy_related"),"V52 no endoscopy inference");
+     const both=facilities.filter(f=>match(f,{...baseCriteria,specs:specialtyGroups["消化器内科"],serviceKeys:["endoscopy_related"]}));
+     assert(both.length===586,"V52 specialty AND service");
+     const coverage=facilities.filter(f=>Object.values(specialtyGroups).some(raw=>has(f.specialty_labels,raw))||Object.keys(serviceGroups).some(k=>matchesService(f,k))).length;
+     assert(coverage===25904,"V52 medical coverage");
+     if(mobile.matches)setView("filters");
+     $("openSpecialty").click();
+     const dlg=$("specialtyDialog").getBoundingClientRect();assert(dlg.width<=innerWidth&&dlg.height<=innerHeight,"V52 modal viewport");
+     const all=pickerGroups[0].all;all.click();assert(draftGroups.size===16,"V52 whole group selection");all.click();assert(draftGroups.size===0,"V52 whole group deselect");
+     const service=Array.from($("functionPicker").querySelectorAll("input")).find(x=>x.value==="dialysis_related");service.click();
+     $("applySpecialty").click();assert(filtered.length===503&&exportRows().length===503,"V52 standard service CSV");
+     $("openSpecialty").click();$("expandedSpec").click();$("applySpecialty").click();assert(filtered.length===25997&&filtered.filter(x=>x.func==="unknown").length===25494,"V52 expanded service unknown");
+     reset();if(mobile.matches)setView("map");
+     assert(filtered.length===25997&&!$("unknownSpec").checked&&!groupSelection.size&&!serviceSelection.size,"V52 final reset");
+     document.body.append(el("div","MEDISCOPE_V52_GROUPS_PASS"));
+
      document.body.append(el("div","MEDISCOPE_V50_BROWSER_TEST_PASS"));
    }
    document.body.append(el("div","MEDISCOPE_BROWSER_TEST_PASS"));
