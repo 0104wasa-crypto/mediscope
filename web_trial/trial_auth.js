@@ -1,7 +1,7 @@
 "use strict";
 (() => {
  const config=window.MEDISCOPE_CONFIG;
- const RELEASE="5.3", APP_URL="app.js", APP_INTEGRITY="";
+ const RELEASE="5.4", APP_URL="app.js", APP_INTEGRITY="";
  const $=id=>document.getElementById(id);
  const login=$("loginForm"), message=$("loginMessage"), submit=$("loginSubmit");
  let accessToken=null, loading=false, startupFailed=false;
