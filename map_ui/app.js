@@ -1,5 +1,5 @@
 "use strict";
-if(document.querySelector('meta[name="mediscope-release"]')?.content!=="5.3"||!document.getElementById("functionPicker")||!document.getElementById("liveSpecCount"))throw new Error("MEDISCOPE_RELEASE_MISMATCH");
+if(document.querySelector('meta[name="mediscope-release"]')?.content!=="5.4"||!document.getElementById("functionPicker")||!document.getElementById("liveSpecCount"))throw new Error("MEDISCOPE_RELEASE_MISMATCH");
 const $=id=>document.getElementById(id);
 const data=JSON.parse($("data").textContent);
 const facilities=data.facilities, byId=new Map(facilities.map(f=>[f.facility_id,f]));
@@ -176,7 +176,7 @@ options("specialties",specialties.filter(x=>!dentalLabels.has(x)).map(x=>[x,x]))
 options("function",Object.entries(functions).filter(([k])=>["hemodialysis_named","peritoneal_dialysis_named","endoscopy_exam_named"].includes(k)));options("jobDay",["月曜","火曜","水曜","木曜","金曜","土曜","日曜"].map(x=>[x,x]));
 for(const [k,v] of Object.entries(states)){const n=el("span");n.append(dot(k),document.createTextNode(v.label));$("legend").append(n)}
 $("snapshot").textContent="データ生成 "+date(data.meta.generated_at)+" JST";
-if($("versionLabel"))$("versionLabel").textContent=data.meta.staff_data_loaded?"5.3":String(data.meta.version||"0.9.1");
+if($("versionLabel"))$("versionLabel").textContent=data.meta.staff_data_loaded?"5.4":String(data.meta.version||"0.9.1");
 facilities.forEach(f=>{f._key=norm(f.name+" "+f.address+" "+f.prefecture);});
 let filtered=[],visible=[],pageNo=0,clusterIDs=null,selectedId=null,map=null,layer=null,tiles=null,tilesOn=!TEST,lastFilter=null;
 const pageSize=50;
@@ -363,6 +363,80 @@ function sortResults(rows){
  const byName=(a,b)=>a.f.name.localeCompare(b.f.name,"ja")||a.f.facility_id.localeCompare(b.f.facility_id);
  return rows.slice().sort((a,b)=>$("sort").value==="part"?((b.f.enrichment_confidence==="exact"?1:0)-(a.f.enrichment_confidence==="exact"?1:0)||(b.f.part_time_doctors??-1)-(a.f.part_time_doctors??-1)||byName(a,b)):$("sort").value==="distance"?((a.km??Infinity)-(b.km??Infinity)||byName(a,b)):a.unknown-b.unknown||($("sort").value==="name"?byName(a,b):states[state(a.f)].rank-states[state(b.f)].rank||byName(a,b)));
 }
+
+const RESEARCH_INSTRUCTIONS="## 1. 役割と調査目的\nあなたは医師専門の人材紹介会社の求人開拓・情報調査担当者です。添付されたMediscope施設CSVの全施設を対象に、今回の必須条件に合う現在応募可能な医師求人を徹底調査してください。正確性、網羅性、鮮度、施設特定精度を優先し、調査の容易さを理由に施設を減らさないでください。\n\n## 2. 対象施設\n入力件数・施設ID・重複を確認し、元の施設ID、名称、住所を維持する。CSV内の公式HP、採用関連URL、未確認URL、過去の求人根拠は調査の起点であり、現在募集中の証拠ではない。採用状態に関係なく全施設を調査し、CSV外の施設を混在させない。CSV内URL以外も独立に探索する。施設の標榜診療科、医師数、駅距離は施設絞り込み情報であり、募集条件や実際の診療機能を保証しない。\n\n## 3. 必須情報源\nA. 施設公式HP、医師採用、職員募集、運営法人の公式採用サイト、お知らせ、公式PDF、公式サイトからリンクされた外部採用ページを確認。公式サイトにのみ発見された求人は重視するが、全媒体にないと断定しない。\nB. 以下18媒体について、今回の勤務形態に該当する公開求人を必須確認対象とする。\n1. m3.com CAREER\n2. Dr.アルなび\n3. Dr.転職なび\n4. 民間医局\n5. マイナビDOCTOR\n6. ドクタービジョン\n7. 医師バイトドットコム\n8. 医師転職ドットコム\n9. e-doctor\n10. MRT\n11. JMC（医師転職・アルバイト支援）\n12. DtoDコンシェルジュ\n13. ドクターキャスト\n14. 日経メディカルキャリア\n15. 医師キャリ\n16. ジョブメドレー\n17. 日本医師会ドクターバンク\n18. リクルートドクターズキャリア\n他の医師専門媒体、地域特化の紹介会社、法人採用媒体も必要に応じて追加する。サービス終了、公開範囲変更、会員限定、アクセス制限は記録し、確認できないものを確認済みにしない。利用規約、robots.txt、アクセス制限を守り、認証や制限を回避しない。\n\n## 4. 調査手順\n(1) 施設名・住所・電話番号・運営法人・公式HPで同一性を確認。同名、系列、移転前、改称前施設を区別。\n(2) CSVのURLを開き、施設名・法人名＋医師募集・非常勤医師・指定診療科・採用・募集要項PDF、公式ドメイン指定等で追加探索。検索結果の見出しだけでなく、実ページを開く。\n(3) 媒体のサイト内検索とドメイン指定検索を併用。施設名・法人名・住所・駅・診療科・曜日等を用い、匿名求人は地域と条件から逆引きする。媒体横断検索を併用してよいが、各施設・各媒体の確認範囲、検索語、URL、結果を記録。ページ送り・複数の検索語・結果の打切りにも注意。\n(4) 募集診療科、雇用形態、曜日、時間、業務、給与等を同一求人枠の根拠で照合。標榜科を募集科と混同しない。別求人の条件を合成しない。必須条件不一致は除外、不明は要確認。希望条件不一致だけでは除外しない。曜日の複数選択は原則OR、その他の必須条件が明示する場合はそちらを優先。\n(5) 募集・応募受付の継続、掲載日、更新日、期限、勤務開始、終了・充足・停止、他情報源との矛盾を確認。ページが残っているだけでは募集中としない。日付不明は明記し、別の継続根拠を確認する。\n(6) 同一施設・診療科・雇用形態・曜日・時間・業務等で同一求人を判定して統合し、すべての根拠URLを保持。独立枠は別求人、矛盾がある場合は根拠と相違点を記録し無理に統合しない。\n\n## 5. 施設単位の募集判定\nA「募集中」：対象施設で今回の必須条件を満たし、現在の募集・応募受付継続が公開情報から合理的に確認できる求人が1件以上。直接アクセス可能な詳細ページと継続根拠が必要。実際の空き枠は医療機関への確認を要する。\nB「要確認」：募集時点・条件・施設帰属が不明、情報源の矛盾、重大なアクセス制限・確認不足等。具体的理由を記録する。\nC「確認範囲内で発見できず」：十分に確認した公開範囲で条件に合う現在求人を発見できなかった。求人不存在の証明ではない。重大な調査不足はBにする。\n着手していない施設は「未調査」として進捗管理し、A/B/Cの判定済みに含めない。施設判定はAを優先し、媒体の不足は別途記録する。過去・終了・不一致の求人はAに混入させない。\n\n## 6. 匿名求人\n住所、最寄り駅、病床数、施設種別、開院時期、診療科、設備、法人、固有の特徴等を独立した複数情報源で照合。一意に特定でき矛盾がない場合のみ通常一覧に含め、根拠を記録。所在地や駅の一致だけで特定しない。不確定な推定は別枠とし、確定件数に含めない。\n\n## 7. 求人単位の必須項目\n施設ID、医療機関名、住所、電話番号、募集診療科、雇用形態（常勤・定期非常勤・スポット）、勤務曜日、勤務時間、勤務体系（日勤・午前・午後・夜診・当直等）、給与額、給与単位、交通費、具体的業務、患者数・対応件数、応募資格・必要経験・専門医資格、勤務開始時期、掲載日、更新日、応募期限、公式HP URL、公式採用URL、媒体名、求人詳細URL、求人番号、募集継続の根拠、条件適合状況、施設特定根拠、人材紹介可否、調査日（JST）、特記事項。\n情報源にない値は「記載なし」または「未確認」。給与・曜日・時間・患者数等を推測や相場で補わない。\n\n## 8. 人材紹介会社からの紹介可否\n「紹介受付の明示あり」「紹介会社お断りの明示あり」「条件付き受付」「未確認」の4分類。紹介媒体に求人があっても新規紹介会社との取引受付とは限らない。直接応募の案内だけで紹介お断りと判断しない。根拠URLと短い原文を記録。\n\n## 9. 出力\nA. チャット内：入力施設数、調査済み・未調査、A/B/C各施設数、重複排除後確定求人数、匿名推定求人数、確認媒体数、未確認媒体と理由を集計。募集中求人の一覧表（施設名｜募集診療科｜勤務曜日｜時間｜給与｜業務｜電話番号｜紹介可否｜直接リンク）を表示。公式のみで発見した場合は「確認した媒体では未発見」と明記。要確認と匿名推定は別表。\nB. UTF-8 BOM付きCSVを4種類作成する。該当なしでもヘッダーを維持。\njobs.csv：1行1求人、上記必須項目すべて、募集中・要確認の区別、全根拠URL。重複排除。\nfacilities.csv：入力全施設、施設ID、施設名、住所、電話番号、募集状況、確定求人数、要確認求人数、公式採用URL、判定理由、未確認事項、調査日、調査完了状況。\nsource_audit.csv：施設×必須情報源の調査履歴。施設ID、情報源名、検索方法、検索語、確認URL、調査結果（該当求人あり／該当求人未発見／一部確認／アクセス不可／未調査／対象外）、該当求人数、アクセス状況、未確認理由、調査日。横断検索は対象範囲を説明し、未確認セルを捏造しない。\nanonymous_candidates.csv：推定施設名、求人条件、根拠URL、施設特定根拠、矛盾点、確定できない理由。\n\n## 10. 最終監査\n入力全施設IDとfacilities.csvを照合し、欠落・重複・別施設置換を防ぐ。調査済み＋未調査＝入力施設数、A+B+C＝判定済み施設数を確認。施設×必須媒体の確認状況を追跡可能にする。募集中の根拠URL、募集継続、必須条件適合、重複排除、匿名求人特定、紹介可否根拠、CSVとチャット集計の一致を再確認する。施設数が多い場合は分割し、進捗を管理する。実行制約で完了できない場合は実際に確認した範囲、未調査施設・未確認媒体・再開位置を明示。未実施を実施済みと報告しない。検索見出し、推測、架空の求人・URLだけで求人を掲載しない。\n以上の指示に従い、添付CSVを対象として調査を開始してください。";
+const researchIds=["researchSpecialty","researchEmployment","researchHours","researchPay","researchDuties","researchRequired","researchPreferred"];
+const researchLabels=["募集診療科・診療機能","勤務形態","勤務時間帯","希望給与・最低給与","具体的な業務内容","その他の必須条件","その他の希望条件"];
+const researchDays=["月曜","火曜","水曜","木曜","金曜","土曜","日曜"];
+for(const day of researchDays){const label=el("label"),box=el("input");box.type="checkbox";box.value=day;label.append(box,document.createTextNode(day));$("researchDays").append(label)}
+const researchValue=id=>$(id).value.trim()||"指定なし";
+const selectedResearchDays=()=>Array.from($("researchDays").querySelectorAll("input:checked"),x=>x.value);
+function researchDate(){const p=new Intl.DateTimeFormat("ja-JP",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());return ["year","month","day"].map(k=>p.find(x=>x.type===k).value).join("-")}
+function researchNames(n){const base="Mediscope_"+researchDate()+"_"+n+"施設";return {csv:base+".csv",zip:base+"_調査パッケージ.zip",instructions:"instructions.txt"}}
+function buildInstructions(n,csvName){
+ const fields=researchIds.map((id,i)=>"- "+researchLabels[i]+"："+researchValue(id).replace(/\r?\n/g,"\n  "));
+ fields.splice(2,0,"- 勤務曜日："+(selectedResearchDays().join("・")||"指定なし"));
+ return ["# Mediscope 医師求人調査 標準指示書 Ver.1.0","", "## 0. 今回の求人条件",...fields,"","未入力は指定なし。その他の希望条件は必須条件と区別する。給与欄で最低額・必須と指定したものは必須、それ以外の希望は参考。","対象CSV："+csvName,"出力時の施設数："+n+"施設","指示書生成日（JST）："+researchDate(),"施設検索条件（参考・求人条件ではない）："+$("activeFilters").textContent,"地図表示範囲限定："+($("viewport").checked?"あり":"なし"),"",RESEARCH_INSTRUCTIONS].join("\n");
+}
+function updateResearchPreview(){
+ const n=exportRows().length;
+ $("researchCount").textContent=nf(n);
+ $("downloadResearch").disabled=n===0;
+ $("researchPreview").textContent=buildInstructions(n,researchNames(n).csv);
+ const values=[...researchIds.map(id=>$(id).value.trim()).filter(Boolean),...selectedResearchDays()];
+ $("researchSummary").textContent=values.length?values.slice(0,3).join(" / ")+(values.length>3?" ほか"+(values.length-3)+"項目":""):"求人条件を設定してCSVと指示書をまとめて取得";
+}
+function copyResearchConditions(){
+ // Explicit opt-in: facility criteria are only suggestions, not proof of jobs.
+ const names=chosenNames();
+ if(names.length)$("researchSpecialty").value=names.join("・").slice(0,300);
+ if($("jobSpecialty").value&&!names.length)$("researchSpecialty").value=$("jobSpecialty").value;
+ const mode=$("jobEmployment").value;if(mode)$("researchEmployment").value=mode==="非常勤"?"定期非常勤":mode;
+ const days=new Set(selected("jobDay"));if(days.size)for(const box of $("researchDays").querySelectorAll("input"))box.checked=days.has(box.value);
+ updateResearchPreview();
+}
+function clearResearchConditions(){
+ for(const id of researchIds)$(id).value="";
+ for(const box of $("researchDays").querySelectorAll("input"))box.checked=false;
+ updateResearchPreview();
+}
+function flushSearch(){if(timer){clearTimeout(timer);timer=null;applyFilters()}}
+function openResearch(){flushSearch();updateResearchPreview();$("researchDialog").showModal();$("researchSpecialty").focus()}
+$("exportPackage").addEventListener("click",openResearch);
+$("closeResearch").addEventListener("click",()=>$("researchDialog").close());
+$("researchDialog").addEventListener("close",()=>$("exportPackage").focus());
+$("copyFacilityConditions").addEventListener("click",copyResearchConditions);
+$("resetResearch").addEventListener("click",clearResearchConditions);
+$("researchForm").addEventListener("input",updateResearchPreview);
+$("researchForm").addEventListener("change",updateResearchPreview);
+// ZIP STORE format, UTF-8 filenames, CRC32. No external dependency or network.
+const zipCRCtable=Uint32Array.from({length:256},(_,i)=>{let c=i;for(let j=0;j<8;j++)c=(c>>>1)^((c&1)?0xEDB88320:0);return c>>>0});
+function zipCRC32(bytes){let c=0xFFFFFFFF;for(const b of bytes)c=(c>>>8)^zipCRCtable[(c^b)&255];return (c^0xFFFFFFFF)>>>0}
+function makeResearchZip(entries){
+ const enc=new TextEncoder(),parts=[],central=[];let offset=0,centralSize=0;
+ for(const [name,text] of entries){
+  const filename=enc.encode(name),body=enc.encode(text),crc=zipCRC32(body);
+  if(filename.length>65535||body.length>0xFFFFFFFF||offset>0xFFFFFFFF)throw Error("ZIP size limit");
+  const local=new Uint8Array(30+filename.length),l=new DataView(local.buffer);
+  l.setUint32(0,0x04034b50,true);l.setUint16(4,20,true);l.setUint16(6,0x0800,true);l.setUint16(12,33,true);l.setUint32(14,crc,true);l.setUint32(18,body.length,true);l.setUint32(22,body.length,true);l.setUint16(26,filename.length,true);local.set(filename,30);
+  const record=new Uint8Array(46+filename.length),c=new DataView(record.buffer);
+  c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint16(14,33,true);c.setUint32(16,crc,true);c.setUint32(20,body.length,true);c.setUint32(24,body.length,true);c.setUint16(28,filename.length,true);c.setUint32(42,offset,true);record.set(filename,46);
+  parts.push(local,body);central.push(record);offset+=local.length+body.length;centralSize+=record.length;
+ }
+ const end=new Uint8Array(22),e=new DataView(end.buffer);e.setUint32(0,0x06054b50,true);e.setUint16(8,entries.length,true);e.setUint16(10,entries.length,true);e.setUint32(12,centralSize,true);e.setUint32(16,offset,true);
+ return new Blob([...parts,...central,end],{type:"application/zip"});
+}
+function exportResearch(){
+ flushSearch();const rows=sortResults(exportRows());if(!rows.length){updateResearchPreview();return}
+ const names=researchNames(rows.length);
+ try{
+  const zip=makeResearchZip([[names.csv,buildCSV(rows)],[names.instructions,buildInstructions(rows.length,names.csv)]]);
+  const u=URL.createObjectURL(zip),a=el("a");a.href=u;a.download=names.zip;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);
+  $("csvNote").textContent=nf(rows.length)+"施設のCSVと指示書をZIPにまとめました。";$("researchDialog").close();
+ }catch(e){$("researchPreview").textContent="ZIP生成に失敗しました。施設数を絞って再試行してください。";$("researchPreview").closest("details").open=true;console.error(e)}
+}
+$("researchForm").addEventListener("submit",e=>{e.preventDefault();exportResearch()});
+
 function exportCSV(){
  // A pending keyword debounce must not export an earlier search.
  if(timer){clearTimeout(timer);timer=null;applyFilters()}
@@ -385,7 +459,7 @@ function renderList(){
  $("count").textContent=nf(visible.length);$("tabResults").textContent="一覧 "+nf(visible.length);$("showResults").textContent=nf(visible.length)+"件を見る";$("page").textContent=(pageNo+1)+" / "+pages;
  $("prev").disabled=pageNo<=0;$("next").disabled=pageNo+1>=pages;
  const exportCount=exportRows().length;
- $("exportCsv").disabled=!exportCount;$("exportCsv").textContent="CSV出力（"+nf(exportCount)+"施設）";$("csvNote").textContent=$("viewport").checked?"地図範囲内の一覧を全ページ出力。":"絞り込み結果を全件出力します。";
+ $("exportCsv").disabled=!exportCount;$("exportCsv").textContent="CSVのみ（"+nf(exportCount)+"施設）";$("exportPackage").disabled=!exportCount;$("exportPackage").textContent="調査パッケージ出力（"+nf(exportCount)+"施設）";$("csvNote").textContent=$("viewport").checked?"地図範囲内の一覧を全ページ出力。":"絞り込み結果を全件出力します。";
  const unknown=visible.filter(x=>x.unknown).length;
  $("resultNote").textContent=(unknown?"条件の確認が必要な施設 "+nf(unknown)+"件":"")+(clusterIDs?"｜地図の集約内を表示中":"");
  $("clearCluster").classList.toggle("hidden",!clusterIDs);$("list").replaceChildren();
@@ -467,7 +541,7 @@ let timer; $("keyword").addEventListener("input",()=>{clearTimeout(timer);timer=
 $("exportCsv").addEventListener("click",exportCSV);
 $("specialtyFind").addEventListener("input",syncDraft);
 for(const id of ["partMin","fullMin","unknownStaff","candidateStaff","stationSelect","stationRadius","unknownDistance","pref","types","states","specialties","unknownSpec","function","hasLinks","jobEmployment","jobSpecialty","jobDay","unknownJob","jobRecent"])$(id).addEventListener("change",applyFilters);
-setupMap();applyFilters();window.MEDISCOPE_APP_READY="5.3";
+setupMap();applyFilters();window.MEDISCOPE_APP_READY="5.4";
 if(TEST){
  try{
    const assert=(ok,msg)=>{if(!ok)throw new Error(msg)};
@@ -547,7 +621,7 @@ if(TEST){
      assert(captured.charCodeAt(0)===0xFEFF&&captured.includes(csvCell(rows[304].f.facility_id))&&csvValues(rows[0]).length===csvHeaders.length,"V50 CSV fields and complete scope");
      assert(!$("entityName")&&!$("unknownEntity"),"V51 no operator filter");
      assert(!Array.from($("stationSelect").options).some(o=>/\d{2}\.\d{3},\d{3}\.\d{3}/.test(o.textContent)),"V51 no coordinates in station options");
-     const primary=getComputedStyle($("exportCsv"));assert(primary.backgroundColor==="rgb(7, 106, 112)"&&primary.color==="rgb(255, 255, 255)","V51 CSV contrast");
+     const primary=getComputedStyle($("exportPackage"));assert(primary.backgroundColor==="rgb(7, 106, 112)"&&primary.color==="rgb(255, 255, 255)","V51 CSV contrast");
      assert($("activeFilters").textContent.includes("東神奈川")&&$("activeFilters").textContent.includes("非常勤"),"V51 filter summary");
      reset();assert(filtered.length===25997,"V50 reset");
      assert(specialties.length===160&&knownRawLabels.size===160&&specialties.every(x=>knownRawLabels.has(x)),"V52 full source mapping");
@@ -580,6 +654,19 @@ if(TEST){
      assert(filtered.length===25997&&!$("unknownSpec").checked&&!groupSelection.size&&!serviceSelection.size,"V52 final reset");
      document.body.append(el("div","MEDISCOPE_V52_GROUPS_PASS"));
      document.body.append(el("div","MEDISCOPE_V53_LIVE_PASS"));
+     if(mobile.matches)setView("results");
+     $("exportPackage").click();assert($("researchDialog").open&&$("researchCount").textContent===nf(25997),"V54 research dialog count");
+     $("researchSpecialty").value="人工透析";$("researchEmployment").value="定期非常勤";$("researchHours").value="日勤";$("researchPay").value="日給10万円以上（必須）";$("researchDuties").value="透析管理";
+     $("researchDays").querySelector('input[value="土曜"]').click();updateResearchPreview();
+     const testInstruction=buildInstructions(25997,researchNames(25997).csv);
+     assert(testInstruction.includes("勤務曜日：土曜")&&testInstruction.includes("日給10万円以上（必須）")&&testInstruction.includes("18. リクルートドクターズキャリア")&&testInstruction.includes("source_audit.csv")&&filtered.length===25997,"V54 prompt conditions and scope independent");
+     $("closeResearch").click();assert(!$("researchDialog").open,"V54 close");
+     $("exportPackage").click();assert($("researchSpecialty").value==="人工透析","V54 retain requirements");
+     clearResearchConditions();$("closeResearch").click();
+     assert(zipCRC32(new TextEncoder().encode("123456789"))===0xCBF43926,"V54 ZIP CRC standard");
+     if(mobile.matches)setView("map");
+     document.body.append(el("div","MEDISCOPE_V54_RESEARCH_PASS"));
+
 
      document.body.append(el("div","MEDISCOPE_V50_BROWSER_TEST_PASS"));
    }
