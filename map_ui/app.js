@@ -1,4 +1,5 @@
 "use strict";
+if(document.querySelector('meta[name="mediscope-release"]')?.content!=="5.3"||!document.getElementById("functionPicker")||!document.getElementById("liveSpecCount"))throw new Error("MEDISCOPE_RELEASE_MISMATCH");
 const $=id=>document.getElementById(id);
 const data=JSON.parse($("data").textContent);
 const facilities=data.facilities, byId=new Map(facilities.map(f=>[f.facility_id,f]));
@@ -175,7 +176,7 @@ options("specialties",specialties.filter(x=>!dentalLabels.has(x)).map(x=>[x,x]))
 options("function",Object.entries(functions).filter(([k])=>["hemodialysis_named","peritoneal_dialysis_named","endoscopy_exam_named"].includes(k)));options("jobDay",["月曜","火曜","水曜","木曜","金曜","土曜","日曜"].map(x=>[x,x]));
 for(const [k,v] of Object.entries(states)){const n=el("span");n.append(dot(k),document.createTextNode(v.label));$("legend").append(n)}
 $("snapshot").textContent="データ生成 "+date(data.meta.generated_at)+" JST";
-if($("versionLabel"))$("versionLabel").textContent=data.meta.staff_data_loaded?"5.2":String(data.meta.version||"0.9.1");
+if($("versionLabel"))$("versionLabel").textContent=data.meta.staff_data_loaded?"5.3":String(data.meta.version||"0.9.1");
 facilities.forEach(f=>{f._key=norm(f.name+" "+f.address+" "+f.prefecture);});
 let filtered=[],visible=[],pageNo=0,clusterIDs=null,selectedId=null,map=null,layer=null,tiles=null,tilesOn=!TEST,lastFilter=null;
 const pageSize=50;
@@ -209,7 +210,7 @@ const pickerGroups=[];
 function makeSpecOption(container,label,value,setFn,aliases=[]){
  const row=el("label"),box=el("input");box.type="checkbox";box.value=value;row.append(box,document.createTextNode(label));
  row.dataset.search=norm([label,...aliases].join(" "));container.append(row);
- box.addEventListener("change",()=>{const set=setFn();if(box.checked)set.add(value);else set.delete(value);syncDraft()});
+ box.addEventListener("change",()=>{const set=setFn();if(box.checked)set.add(value);else set.delete(value);commitSpecialty()});
  return {row,box,setFn};
 }
 const draftOptions=[];
@@ -221,7 +222,7 @@ for(const [section,items] of specialtySections){
  const names=Object.keys(items),options=[];
  for(const [name,raw] of Object.entries(items)){const o=makeSpecOption(container,name,name,()=>draftGroups,raw.split("|"));options.push(o);draftOptions.push(o)}
  const entry={group,container,all,toggle,names,options,expanded:true};pickerGroups.push(entry);
- all.addEventListener("change",()=>{for(const name of names)if(all.checked)draftGroups.add(name);else draftGroups.delete(name);syncDraft()});
+ all.addEventListener("change",()=>{for(const name of names)if(all.checked)draftGroups.add(name);else draftGroups.delete(name);commitSpecialty()});
  toggle.addEventListener("click",()=>{entry.expanded=!entry.expanded;syncDraft()});
 }
 for(const name of specialties.filter(x=>!dentalLabels.has(x)))draftOptions.push(makeSpecOption($("rawSpecPicker"),name,name,()=>draftRaw));
@@ -238,18 +239,20 @@ function openSpecialty(){
  draftGroups=new Set(groupSelection);draftServices=new Set(serviceSelection);draftRaw=new Set(selected("specialties"));
  $("specialtyFind").value="";$("expandedSpec").checked=$("unknownSpec").checked;$("standardSpec").checked=!$("unknownSpec").checked;
  for(const g of pickerGroups)g.expanded=true;
- syncDraft();$("specialtyDialog").showModal();$("specialtyFind").focus();
+ syncDraft();$("liveSpecCount").textContent=nf(filtered.length);$("specialtyDialog").showModal();$("specialtyFind").focus();
 }
 $("openSpecialty").addEventListener("click",openSpecialty);
 $("cancelSpecialty").addEventListener("click",()=>$("specialtyDialog").close());
 $("specialtyDialog").addEventListener("close",()=>$("openSpecialty").focus());
-$("clearSpecs").addEventListener("click",()=>{draftGroups.clear();draftServices.clear();draftRaw.clear();$("specialtyFind").value="";syncDraft()});
-$("applySpecialty").addEventListener("click",()=>{
+function commitSpecialty(){
  groupSelection=new Set(draftGroups);serviceSelection=new Set(draftServices);
  for(const o of $("specialties").options)o.selected=draftRaw.has(o.value);
  $("unknownSpec").checked=$("expandedSpec").checked;
- $("specialtyDialog").close();applyFilters();
-});
+ syncDraft();applyFilters();
+}
+$("clearSpecs").addEventListener("click",()=>{draftGroups.clear();draftServices.clear();draftRaw.clear();$("specialtyFind").value="";commitSpecialty()});
+for(const id of ["standardSpec","expandedSpec"])$(id).addEventListener("change",commitSpecialty);
+$("applySpecialty").addEventListener("click",()=>$("specialtyDialog").close());
 buildTouchChoices("jobDay","dayChoices");
 for(const [id,view] of [["tabFilters","filters"],["tabMap","map"],["tabResults","results"],["showMap","map"],["showResults","results"]]){
  $(id).addEventListener("click",()=>{setView(view);if(id==="showMap")fit()});
@@ -296,6 +299,7 @@ function match(f,q){
 function applyFilters(){
  syncTouchChoices();lastFilter=criteria();clusterIDs=null;pageNo=0;
  filtered=facilities.map(f=>match(f,lastFilter)).filter(Boolean);
+ $("liveSpecCount").textContent=nf(filtered.length);
  const summary=[];if(lastFilter.key)summary.push($("keyword").value.trim());if(lastFilter.station)summary.push(lastFilter.station.name+"駅 "+lastFilter.radius+"km以内");const chosen=chosenNames();if(chosen.length)summary.push(chosen.slice(0,2).join("・")+(chosen.length>2?" ほか"+(chosen.length-2)+"項目":""));if(lastFilter.func)summary.push(functions[lastFilter.func]);if(lastFilter.includeUnknownSpec&&(chosen.length||lastFilter.func))summary.push("拡張検索");if(lastFilter.types.length===1)summary.push(types[lastFilter.types[0]]);if(lastFilter.partMin!==null)summary.push("非常勤 "+lastFilter.partMin+"人以上");if(lastFilter.fullMin!==null)summary.push("常勤 "+lastFilter.fullMin+"人以上");if(lastFilter.states.length!==4)summary.push("採用情報 "+lastFilter.states.length+"分類");if(lastFilter.prefs.length!==4)summary.push(lastFilter.prefs.join("・")||"都県なし");if(lastFilter.hasLinks)summary.push("採用リンクあり");if(lastFilter.employment||lastFilter.jobSpec||lastFilter.days.length||lastFilter.recentOnly)summary.push("求人条件あり");$("activeFilters").textContent=summary.length?summary.join(" / "):"すべての施設";
  drawMap();renderList();
 }
@@ -463,7 +467,7 @@ let timer; $("keyword").addEventListener("input",()=>{clearTimeout(timer);timer=
 $("exportCsv").addEventListener("click",exportCSV);
 $("specialtyFind").addEventListener("input",syncDraft);
 for(const id of ["partMin","fullMin","unknownStaff","candidateStaff","stationSelect","stationRadius","unknownDistance","pref","types","states","specialties","unknownSpec","function","hasLinks","jobEmployment","jobSpecialty","jobDay","unknownJob","jobRecent"])$(id).addEventListener("change",applyFilters);
-setupMap();applyFilters();
+setupMap();applyFilters();window.MEDISCOPE_APP_READY="5.3";
 if(TEST){
  try{
    const assert=(ok,msg)=>{if(!ok)throw new Error(msg)};
@@ -489,11 +493,11 @@ if(TEST){
    if(mobile.matches)setView("filters");
    $("openSpecialty").click();assert($("specialtyDialog").open,"V52 dialog opens");
    const touch=Array.from($("specialtyPicker").querySelectorAll("input")).find(x=>x.value==="消化器内科");
-   touch.click();assert(draftGroups.has("消化器内科")&&filtered.length===25997,"V52 draft does not change results");
+   touch.click();assert(draftGroups.has("消化器内科")&&groupSelection.has("消化器内科")&&filtered.length===4721&&$("liveSpecCount").textContent===nf(4721)&&exportRows().length===4721,"V53 instant group filter and modal count");
    $("specialtyFind").value="胃腸内科";syncDraft();assert(!touch.closest("label").hidden,"V52 aliases search");
    $("specialtyFind").value="消化器";syncDraft();assert(Array.from($("specialtyPicker").querySelectorAll(".spec-options label")).some(x=>x.hidden),"V52 search filters options");
-   $("applySpecialty").click();assert(!$("specialtyDialog").open&&groupSelection.has("消化器内科")&&filtered.length===4721,"V52 group apply");
-   $("openSpecialty").click();$("clearSpecs").click();$("cancelSpecialty").click();assert(groupSelection.has("消化器内科")&&filtered.length===4721,"V52 cancel retains filters");
+   $("applySpecialty").click();assert(!$("specialtyDialog").open&&groupSelection.has("消化器内科")&&filtered.length===4721,"V53 close retains live filters");
+   $("openSpecialty").click();$("clearSpecs").click();assert(filtered.length===25997&&$("liveSpecCount").textContent===nf(25997),"V53 clear immediately");$("cancelSpecialty").click();assert(!groupSelection.size&&filtered.length===25997,"V53 close keeps cleared filters");
    $("openSpecialty").click();$("clearSpecs").click();$("applySpecialty").click();assert(filtered.length===25997,"V52 clear applies");
    if(mobile.matches)setView("map");
    if(new URLSearchParams(location.search).get("mobile")==="1"){assert(mobile.matches,"mobile viewport");$("tabFilters").click();assert(document.body.dataset.view==="filters"&&getComputedStyle(document.querySelector(".map-area")).display==="none","mobile filter tab");$("showResults").click();assert(document.body.dataset.view==="results"&&getComputedStyle($("exportCsv")).display!=="none","mobile list CSV");$("tabMap").click();assert(document.body.dataset.view==="map"&&map.getSize().x>0,"mobile map resize");assert(document.documentElement.scrollWidth<=innerWidth+1,"mobile no horizontal overflow")}
@@ -569,12 +573,13 @@ if(TEST){
      $("openSpecialty").click();
      const dlg=$("specialtyDialog").getBoundingClientRect();assert(dlg.width<=innerWidth&&dlg.height<=innerHeight,"V52 modal viewport");
      const all=pickerGroups[0].all;all.click();assert(draftGroups.size===16,"V52 whole group selection");all.click();assert(draftGroups.size===0,"V52 whole group deselect");
-     const service=Array.from($("functionPicker").querySelectorAll("input")).find(x=>x.value==="dialysis_related");service.click();
-     $("applySpecialty").click();assert(filtered.length===503&&exportRows().length===503,"V52 standard service CSV");
-     $("openSpecialty").click();$("expandedSpec").click();$("applySpecialty").click();assert(filtered.length===25997&&filtered.filter(x=>x.func==="unknown").length===25494,"V52 expanded service unknown");
+     const service=Array.from($("functionPicker").querySelectorAll("input")).find(x=>x.value==="dialysis_related");service.click();assert(filtered.length===503&&exportRows().length===503&&$("liveSpecCount").textContent===nf(503),"V53 instant standard service CSV");
+     $("applySpecialty").click();
+     $("openSpecialty").click();$("expandedSpec").click();assert(filtered.length===25997&&filtered.filter(x=>x.func==="unknown").length===25494&&$("liveSpecCount").textContent===nf(25997),"V53 expanded service instant count");$("applySpecialty").click();
      reset();if(mobile.matches)setView("map");
      assert(filtered.length===25997&&!$("unknownSpec").checked&&!groupSelection.size&&!serviceSelection.size,"V52 final reset");
      document.body.append(el("div","MEDISCOPE_V52_GROUPS_PASS"));
+     document.body.append(el("div","MEDISCOPE_V53_LIVE_PASS"));
 
      document.body.append(el("div","MEDISCOPE_V50_BROWSER_TEST_PASS"));
    }
