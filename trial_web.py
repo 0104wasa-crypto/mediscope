@@ -46,7 +46,7 @@ def publish(api,data=None):
 
 def shell(template):
     if template.count("__MEDISCOPE_DATA__")!=1: raise RuntimeError("unexpected map template")
-    template=template.replace("0.9.1</span>","5.2</span>").replace("非公開プレビュー","招待制トライアル")
+    template=template.replace("0.9.1</span>","5.3</span>").replace("非公開プレビュー","招待制トライアル")
     template=template.replace("connect-src 'none'","connect-src "+BASE+" https://tiles.openfreemap.org; worker-src blob: 'self'").replace("img-src 'self' file: data: https://cyberjapandata.gsi.go.jp","img-src 'self' file: data: blob:")
     template=template.replace('<link rel="stylesheet" href="leaflet.css">','<link rel="stylesheet" href="leaflet.css"><link rel="stylesheet" href="maplibre-gl.css">')
     template=template.replace('<script src="leaflet.js"></script>','<script src="leaflet.js"></script><script src="maplibre-gl.js"></script><script src="leaflet-maplibre-gl.js"></script><script src="simple_map.js"></script>')
@@ -99,6 +99,22 @@ def build_vector_assets(out):
         (["package/leaflet-maplibre-gl.js","package/dist/leaflet-maplibre-gl.js"],"leaflet-maplibre-gl.js")
     ],"LEAFLET-MAPLIBRE-LICENSE.txt")
 
+def pin_release_assets(out,html):
+    # Each changed file has a distinct browser cache key. In particular the
+    # dynamically loaded app must be the exact code verified with this HTML.
+    app_raw=(out/"app.js").read_bytes()
+    app_digest=hashlib.sha256(app_raw).digest()
+    auth_path=out/"trial_auth.js"
+    auth=auth_path.read_text(encoding="utf-8")
+    assert 'APP_URL="app.js", APP_INTEGRITY=""' in auth
+    auth=auth.replace('APP_URL="app.js", APP_INTEGRITY=""',
+        'APP_URL="app.js?rev='+app_digest.hex()+'", APP_INTEGRITY="sha256-'+base64.b64encode(app_digest).decode("ascii")+'"')
+    auth_path.write_text(auth,encoding="utf-8")
+    for name in ("trial_auth.js","trial_config.js","leaflet.js","leaflet.css","maplibre-gl.js","maplibre-gl.css","leaflet-maplibre-gl.js","simple_map.js"):
+        digest=hashlib.sha256((out/name).read_bytes()).hexdigest()
+        html=html.replace('"'+name+'"','"'+name+'?rev='+digest+'"')
+    return html
+
 def build_shell(out):
     out=Path(out);out.mkdir(parents=True,exist_ok=True)
     if any(out.iterdir()): raise RuntimeError("web shell output must be empty")
@@ -109,9 +125,10 @@ def build_shell(out):
     with urlopen("https://unpkg.com/leaflet@1.9.4/LICENSE",timeout=30) as response: (out/"LEAFLET-LICENSE.txt").write_bytes(response.read(100000))
     build_vector_assets(out)
     html=shell((ROOT/"map_ui/index.html").read_text(encoding="utf-8"))
-    (out/"index.html").write_text(html,encoding="utf-8")
     for src in ("map_ui/app.js","web_trial/trial_config.js","web_trial/trial_auth.js","web_trial/simple_map.js"):
         shutil.copyfile(ROOT/src,out/Path(src).name)
+    html=pin_release_assets(out,html)
+    (out/"index.html").write_text(html,encoding="utf-8")
     (out/"_headers").write_text("/*\n  X-Robots-Tag: noindex, nofollow\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  X-Frame-Options: DENY\n  Cache-Control: no-store\n",encoding="utf-8")
     (out/"robots.txt").write_text("User-agent: *\nDisallow: /\n",encoding="utf-8")
     # Only named static files. No serialized data, env files, or credentials.
