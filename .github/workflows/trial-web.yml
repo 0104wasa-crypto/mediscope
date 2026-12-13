@@ -1,4 +1,4 @@
-name: Mediscope V5.2 specialty groups - build and integrated verification
+name: Mediscope V5.3 live specialty filters - build and integrated verification
 on:
   workflow_dispatch:
     inputs:
@@ -13,11 +13,11 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: mediscope-v52-specialty-groups
+  group: mediscope-v53-live-specialty
   cancel-in-progress: false
 jobs:
   verify:
-    if: github.ref_name == 'v52-specialty-groups' && inputs.free_confirmed && inputs.mode == 'build_only'
+    if: github.ref_name == 'v53-live-specialty' && inputs.free_confirmed && inputs.mode == 'build_only'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -27,7 +27,7 @@ jobs:
           python3 -m py_compile trial_web.py
           node --check map_ui/app.js
           node --check web_trial/trial_auth.js
-          node --check tests/audit_v52_artifact.mjs
+          node --check tests/audit_v53_artifact.mjs
           node tests/test_simple_map.js
           python3 -m unittest discover -s tests -p 'test_trial*.py' -v
           python3 -m unittest discover -s tests -p 'test_map*.py' -v
@@ -66,7 +66,7 @@ jobs:
       - name: Actual public shell login-to-search and CSV browser verification
         run: |
           export CHROME="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
-          node tests/audit_v52_artifact.mjs "$PWD/web_public" "$RUNNER_TEMP/audit_private.json"
+          node tests/audit_v53_artifact.mjs "$PWD/web_public" "$RUNNER_TEMP/audit_private.json"
       - name: Live simple basemap rendering and toggle
         run: |
           set -eu
@@ -114,13 +114,13 @@ jobs:
           assert all(f.is_file() and not f.is_symlink() for f in p.iterdir())
           html=(p/"index.html").read_text()
           assert '<script id="data" type="application/json">{}</script>' in html
-          assert '>5.2</span>' in html and 'id="entityName"' not in html
-          print("V52_PUBLIC_FILE_ALLOWLIST_PASS")
+          assert '>5.3</span>' in html and 'id="entityName"' not in html
+          print("V53_PUBLIC_FILE_ALLOWLIST_PASS")
           PY
-      - name: Upload verified V5.2 public shell only
+      - name: Upload verified V5.3 public shell only
         uses: actions/upload-artifact@v4
         with:
-          name: Mediscope-V52-specialty-verified-shell
+          name: Mediscope-V53-live-specialty-verified-shell
           path: web_public/
           retention-days: 7
           if-no-files-found: error
