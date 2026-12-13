@@ -1,10 +1,12 @@
 "use strict";
 (() => {
  const config=window.MEDISCOPE_CONFIG;
+ const RELEASE="5.3", APP_URL="app.js", APP_INTEGRITY="";
  const $=id=>document.getElementById(id);
  const login=$("loginForm"), message=$("loginMessage"), submit=$("loginSubmit");
- let accessToken=null, loading=false;
+ let accessToken=null, loading=false, startupFailed=false;
  const setMessage=text=>{message.textContent=text};
+ if(document.querySelector('meta[name="mediscope-release"]')?.content!==RELEASE){setMessage("画面の更新が必要です。最新版のURLを開き直してください。");submit.disabled=true;return}
  const apiHeaders=()=>({apikey:config.publishableKey,Authorization:"Bearer "+accessToken,Accept:"application/json"});
  async function readJSON(url,options){
    const response=await fetch(url,{cache:"no-store",credentials:"omit",redirect:"error",referrerPolicy:"no-referrer",...options});
@@ -64,13 +66,23 @@
    $("data").textContent=JSON.stringify(data);
    $("loginPanel").hidden=true;
    document.body.classList.remove("locked");
-   const script=document.createElement("script");script.src="app.js";
-   script.onerror=()=>{document.body.classList.add("locked");$("loginPanel").hidden=false;setMessage("画面を起動できませんでした。ページを再読み込みしてください。");$("data").textContent="{}";void revoke()};
+   window.MEDISCOPE_APP_READY=null;
+   const script=document.createElement("script");script.src=APP_URL;
+   if(APP_INTEGRITY)script.integrity=APP_INTEGRITY;
+   const fail=()=>{
+     if(startupFailed)return;startupFailed=true;
+     document.body.classList.add("locked");$("loginPanel").hidden=false;
+     const dlg=$("specialtyDialog");if(dlg?.open)dlg.close();
+     setMessage("画面の更新に失敗しました。最新版のURLを開き直してください。");
+     $("data").textContent="{}";submit.disabled=true;void revoke();
+   };
+   script.onerror=fail;
+   script.onload=()=>{if(window.MEDISCOPE_APP_READY!==RELEASE)fail()};
    document.body.append(script);
  }
  login.addEventListener("submit",async event=>{
    event.preventDefault();
-   if(loading)return;
+   if(loading||startupFailed)return;
    loading=true;submit.disabled=true;
    const id=$("loginId").value,password=$("loginPassword").value;
    $("loginPassword").value="";
@@ -88,7 +100,7 @@
      await revoke();
      const messages={invalid_id:"IDは半角英数字で始まる3〜40文字の英数字・_・-を入力してください。",not_invited:"このアカウントには閲覧権限がありません。",snapshot_not_ready:"検索データはまだ準備されていません。",browser_unsupported:"このブラウザは未対応です。最新のSafariまたはChromeをお試しください。",snapshot_changed:"データが更新されました。再度ログインしてください。"};
      setMessage(messages[e.message]||"ログインまたは読み込みに失敗しました。入力内容・接続状況をご確認ください。");
-   }finally{loading=false;submit.disabled=false}
+   }finally{loading=false;submit.disabled=startupFailed}
  });
  $("logout").addEventListener("click",async()=>{
    document.body.classList.add("locked");$("loginPanel").hidden=false;$("data").textContent="{}";setMessage("ログアウトしています。");
@@ -99,7 +111,7 @@
  // Drop the in-memory session and dataset on back-forward cache restoration.
  window.addEventListener("pageshow",e=>{if(e.persisted)location.reload()});
  if(new URLSearchParams(location.search).get("trialselftest")==="1"){
-   try{assertConfig();if(loginAlias(" Trial_01 ")!=="trial_01@mediscope.invalid"||$("loginId").type!=="text"||$("loginEmail"))throw Error("ID login UI");for(const bad of ["a@b.example","ab","日本語","foo bar"]){let rejected=false;try{loginAlias(bad)}catch{rejected=true}if(!rejected)throw Error("invalid ID accepted")}if(!document.body.classList.contains("locked")||$("data").textContent!=="{}"||document.querySelector('script[src="app.js"]'))throw Error("public data exposed");
+   try{assertConfig();if(loginAlias(" Trial_01 ")!=="trial_01@mediscope.invalid"||$("loginId").type!=="text"||$("loginEmail"))throw Error("ID login UI");for(const bad of ["a@b.example","ab","日本語","foo bar"]){let rejected=false;try{loginAlias(bad)}catch{rejected=true}if(!rejected)throw Error("invalid ID accepted")}if(!document.body.classList.contains("locked")||$("data").textContent!=="{}"||document.querySelector('script[src^="app.js"]'))throw Error("public data exposed");
      const marker=document.createElement("div");marker.textContent="MEDISCOPE_TRIAL_SHELL_PASS";document.body.append(marker);
    }catch(e){const marker=document.createElement("div");marker.textContent="MEDISCOPE_TRIAL_SHELL_FAIL";document.body.append(marker)}
  }
