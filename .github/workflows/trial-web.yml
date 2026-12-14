@@ -1,4 +1,4 @@
-name: Mediscope V5.4 research package - build and integrated verification
+name: Mediscope V5.5 research package - build and integrated verification
 on:
   workflow_dispatch:
     inputs:
@@ -13,11 +13,11 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: mediscope-v54-research-package
+  group: mediscope-v55-research-supplement
   cancel-in-progress: false
 jobs:
   verify:
-    if: github.ref_name == 'v54-research-package' && inputs.free_confirmed && inputs.mode == 'build_only'
+    if: github.ref_name == 'v55-research-supplement' && inputs.free_confirmed && inputs.mode == 'build_only'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -114,13 +114,13 @@ jobs:
           assert all(f.is_file() and not f.is_symlink() for f in p.iterdir())
           html=(p/"index.html").read_text()
           assert '<script id="data" type="application/json">{}</script>' in html
-          assert '>5.4</span>' in html and 'id="entityName"' not in html
-          print("V54_PUBLIC_FILE_ALLOWLIST_PASS")
+          assert '>5.5</span>' in html and 'id="entityName"' not in html
+          print("V55_PUBLIC_FILE_ALLOWLIST_PASS")
           PY
-      - name: Upload verified V5.4 public shell only
+      - name: Upload verified V5.5 public shell only
         uses: actions/upload-artifact@v4
         with:
-          name: Mediscope-V54-research-package-verified-shell
+          name: Mediscope-V55-research-supplement-verified-shell
           path: web_public/
           retention-days: 7
           if-no-files-found: error
